@@ -43,34 +43,17 @@ def noise(q, f, o, seed):
         g = R(seed + k).normal(size=(16, 16, 16)); s = s + map_coordinates(g, [c * f * 2 ** k + 8 + .37 * k for c in q], order=3, mode='grid-wrap') * .5 ** k
     return s
 def clouds(n=1024):
-    """Banks of puffy clouds with flat bottoms and wide open sky between them. r: a cut at 1 - c covers the
-    share c of the sky, g: light from the foot (0) to the top (1) of a cloud, b: washes within"""
-    d = ball(n); r = R(77); total = np.zeros((n, n)); lit = np.zeros((n, n))
-    q = d + np.stack([noise(d, 5, 3, 810 + 5 * j) for j in range(3)]) * .010 + np.stack([noise(d, 19, 2, 830 + 5 * j) for j in range(3)]) * .0035 # edges that ran
-    banks = []
-    while len(banks) < 26: # far ones small and close to the horizon, a few big ones above
-        e = np.radians(5 + 62 * r.random() ** 1.5); a = r.random() * 2 * np.pi; c = np.array([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)]); size = (.040 + .20 * np.sin(e)) * (.7 + .6 * r.random())
-        if all(np.arccos(np.clip(c @ k, -1, 1)) > 1.6 * (size + z) for k, z in banks): banks.append((c, size))
-    for c, size in banks:
-        side = np.cross([0, 1, 0], c); side /= np.linalg.norm(side); above = np.cross(c, side); wide = size * (.9 + 1.0 * r.random()); peak = r.random() * 1.0 - .5
-        u, v = np.tensordot(side, q, 1), np.tensordot(above, q, 1); front = np.tensordot(c, q, 1) > .2; puffs = []
-        m = r.integers(6, 10)
-        for k in range(m): # big puffs side by side, all standing on one line
-            t = (k + .5) / m * 2 - 1 + r.normal() * .08; high = max(1 - (t - peak) ** 2 / (1 + abs(peak)) ** 2, .05)
-            big = size * (.22 + .34 * high) * (.75 + .5 * r.random()); puffs.append((t * wide, big * .45 + size * .30 * high * r.random(), big))
-        for x, y, big in puffs[:]: # small ones sit on their shoulders
-            for _ in range(3): a = np.radians(90 + r.normal() * 55); puffs.append((x + np.cos(a) * big * .85, y + np.sin(a) * big * .85, big * (.28 + .27 * r.random())))
-        w = np.zeros((n, n)); l = np.zeros((n, n)); k_ = 11 / size
-        for x, y, big in puffs:
-            s = np.hypot(u - x, v - y) - big; e = np.exp(np.clip(-s * k_ * 3.2, -60, 60)); w += e; l += e * np.clip((v - y) / big * .5 + .5, 0, 1) # light from above on every puff
-        l = l / np.maximum(w, 1e-30) * .55 + np.clip(v / size, 0, 1) * .45
-        one = np.where(front, -np.log(np.maximum(w, 1e-26)) / (k_ * 3.2), 9.); one = np.maximum(one, -(v + size * .06) * .9) / size ** .5
-        e = np.exp(np.clip(-one * 55, -60, 60)); total += e; lit += e * l
-    body = -np.log(total) / 55; light = lit / total
-    body = np.minimum(body, 1.2) + noise(d, 2.6, 3, 840) * .040 + noise(d, 14, 3, 850) * .009
-    top = d[1] > .02; rank = np.searchsorted(np.sort(-body[top]), -body) / top.sum() # by the sky one can see
-    light = np.clip(light + noise(d, 9, 3, 860) * .06, 0, 1)
-    return np.stack([rank, light, flat(noise(d, 5, 3, 870) + noise(d, 15, 2, 880) * .2), np.ones((n, n))], -1)
+    """Wide sheets of cloud, painted with a big brush: gathered in a few systems, with large open sky between.
+    r: a cut at 1 - c covers the share c of the sky, g and b: washes that cross them, most where they are thick"""
+    d = ball(n); w = d * np.array([1, 1.7, 1])[:, None, None] # lower and longer than high
+    push = np.stack([noise(w, 2.2, 4, 700 + 5 * j) for j in range(3)]); q = w + push * .10
+    where = noise(d, 1.05, 1, 725) # which part of the sky has any
+    ran = np.clip(noise(d, 2, 1, 730) * .5 + .45, 0, 1)
+    sheet = noise(q, 1.9, 2, 735); fine = noise(w + push * .05, 8, 3, 740) * (.05 + .17 * ran)
+    body = where * 1.15 + sheet * .62 + fine; top = d[1] > .02
+    rank = lambda a: np.searchsorted(np.sort(a[top]), a) / top.sum() # by the sky one can see
+    r = rank(body)
+    return np.stack([r, rank(noise(q, 2.1, 2, 750) + body * .55 + fine), rank(noise(q, 2.7, 2, 760) + body * .35 + fine * .8), np.ones((n, n))], -1)
 def dome(n=1024):
     """The same kind of maps as paint(), wrapped round a ball"""
     d = ball(n); out = []

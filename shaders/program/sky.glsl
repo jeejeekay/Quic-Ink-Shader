@@ -128,7 +128,8 @@ void main() {
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
 #ifdef CLOUDS
         vec3 map;
-        outColor *= 1.0 - cloudCover(cloudShape(onClouds, normalize(ray).y, map));
+        float h;
+        outColor *= 1.0 - cloudCover(cloudShape(onClouds, normalize(ray).y, map, h));
 #endif
     } else if (renderStage == MC_RENDER_STAGE_SUNSET || renderStage == MC_RENDER_STAGE_VOID) {
         discard; // painted already
