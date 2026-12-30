@@ -63,6 +63,13 @@ vec4 cloudsAlong(vec3 dir, float limit) {
     color = mix(color, c3, pow(max(dot(dir, lamp), 0.0), 9.0) * exp(-c / 0.055) * 0.75);
     color = mix(color, dot(color, vec3(0.32, 0.42, 0.26)) * vec3(0.74, 0.80, 0.88), rainStrength * 0.8);
     color = mix(color, far, smoothstep(350.0, CLOUD_FAR * 0.85, t) * 0.80);
-    float cover = fade * smoothstep(3.0, 45.0, t) * mix(0.25, 0.97, smoothstep(0.0, 0.007 + t * 0.00001, c)); // no wall when you fly in
+    // soft outlines: where the ray only grazes a cloud it comes out again right away, so little paint lies there
+    float cover = 0.0;
+    for (int i = 1; i <= 3; i++) {
+        vec3 q = p + dir * (2.0 + t * 0.008) * float(i);
+        float cq = cloudAt(q.xz);
+        cover += smoothstep(-0.2, 1.2 + t * 0.002, min(cloudTop(cq) - q.y, q.y - cloudBottom(cq))) * step(0.0, cq);
+    }
+    cover = min(cover * 0.42, 1.0) * 0.97 * fade * smoothstep(3.0, 45.0, t); // no wall when you fly in
     return vec4(color * cover, cover);
 }
