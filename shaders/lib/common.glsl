@@ -30,7 +30,8 @@ const bool colortex8Clear = false;
 #define KIND_GLASS 2.0
 
 // ids in block.properties
-#define ID_WATER 10001
+#define ID_WATER 10001 // sources. + 1 to 7: streams, ever weaker. + 8: what falls
+#define isWater(id) (id >= ID_WATER && id <= ID_WATER + 8)
 #define ID_GLOW 10010
 #define ID_LAVA 10011
 #define ID_GRASS 10012

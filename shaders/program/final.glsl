@@ -61,19 +61,49 @@ vec3 dive(vec3 color) {
 uniform sampler2D colortex8;
 #endif
 
+uniform sampler2D depthtex1; // without see-through blocks
+// The game draws nothing that is nearer than 5 cm. With your eye right above the water that cuts away the part of the
+// surface at your nose, and below a straight line across the screen you would see down into bare depths. There
+// the surface goes on as it is just beyond that line.
+#define LEVEL 0.8879 // of still water in its block
+vec3 skim(vec3 color) {
+    vec3 eye = gbufferModelViewInverse[3].xyz; // the bobbing of a walk
+    float over_ = fract(cameraPosition.y + eye.y) - LEVEL;
+    if (over_ <= 0.0 || over_ > 0.06) return color;
+    vec4 v = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, -1.0, 1.0);
+    vec3 dir = mat3(gbufferModelViewInverse) * (v.xyz / -v.z), ahead = -mat3(gbufferModelViewInverse)[2]; // dir: as far as one block ahead
+    if (dir.y > -0.0001 || over_ / -dir.y > 0.0505) return color; // drawn already
+    float level_ = dot(dir.xz, ahead.xz);
+    if (level_ < 0.05) return color; // straight down
+    const float edge = 0.053;
+    vec3 spot = vec3(dir.xz * ((edge + over_ * ahead.y) / level_), -over_).xzy;
+    vec4 p = gbufferProjection * vec4(transpose(mat3(gbufferModelViewInverse)) * spot, 1.0);
+    vec2 at = p.xy / p.w * 0.5 + 0.5;
+    if (at.y != clamp(at.y, 0.001, 0.999)) return color;
+    at.x = clamp(at.x, 0.002, 0.998);
+    float d = texture(depthtex0, at).r;
+    // is it water that lies there?
+    if (d >= texture(depthtex1, at).r || abs(gbufferProjection[3][2] / (d * 2.0 - 1.0 + gbufferProjection[2][2]) - edge) > 0.012) return color;
+    vec2 beside = vec2(0.004, 0.0); // a bit of both sides, or it would be all streaks
+    return mix(color, (texture(colortex0, at).rgb * 2.0 + texture(colortex0, at - beside).rgb + texture(colortex0, at + beside).rgb) * 0.25, 0.88);
+}
+
 #if INK_EDGES > 0
 #define NOTES
 uniform sampler2D colortex4;
-uniform sampler2D depthtex1; // without see-through blocks
 uniform float viewWidth;
 uniform float viewHeight;
 // Soft ink along the edges of things. One over the distance changes evenly across any flat side, so a
 // pixel is just the average of three around it, unless there is an edge: of a thing against what lies behind it, or
 // between two sides. Only the nearer pixel gets ink. Broken up by the paint map, which lies still in the world
-float edgeAt(float r, float w, float scale, float shift, vec2 px) { // r: how wide, in pixels
+float edgeAt(float r, float w, float scale, float shift, vec2 px, vec2 rim) { // r: how wide, in pixels
     // whole pixels whose middle is exactly here, or slanting ground would get lines
     float a = floor(r * 0.5);
-    float sum = texture(depthtex1, uv + vec2(0.0, r) * px).r + texture(depthtex1, uv - vec2(r, a) * px).r + texture(depthtex1, uv + vec2(r, a - r) * px).r;
+    vec2 one = vec2(0.0, r), two = vec2(-r, -a), three = vec2(r, a - r);
+    // at the rim of the screen there is nothing on one side: there only those above and below, or left and right
+    if (rim.x < r) { two = vec2(0.0, -r); three = vec2(0.0); if (rim.y < r) return 0.0; }
+    else if (rim.y < r) { one = vec2(r, 0.0); two = vec2(-r, 0.0); three = vec2(0.0); }
+    float sum = texture(depthtex1, uv + one * px).r + texture(depthtex1, uv + two * px).r + texture(depthtex1, uv + three * px).r;
     // how much an edge stands out goes by the angle that a pixel covers, not by the distance or the width of the line
     float pixel = 2.0 / (gbufferProjection[1][1] * viewHeight);
     return smoothstep(0.45 * pixel, 1.3 * pixel, 3.0 - (sum * 2.0 + 3.0 * (shift - 1.0)) / (scale * w));
@@ -83,19 +113,21 @@ vec3 ink(vec3 color) {
     if (d >= 1.0) return color;
     float scale = gbufferProjection[3][2], shift = gbufferProjection[2][2], w = (d * 2.0 - 1.0 + shift) / scale; // one over the distance
     if (w > 1.1 || w < 0.0179) return color; // the hand; far off
+    // how near it really is, not how far ahead: with a wide view that is half as much again at the sides
+    vec2 aside = (uv * 2.0 - 1.0) / vec2(gbufferProjection[0][0], gbufferProjection[1][1]);
+    float near_ = w / sqrt(1.0 + dot(aside, aside));
     // thick close by, thin and then gone with the distance: over four pixels at 3 blocks, two at 10 (at 1440 lines)
-    float wide = (1.0 + 3.4 * min(w * 3.2, 1.0)) * max(viewHeight / 1440.0, 0.75), r = max(ceil(wide), 2.0);
-    vec2 px = 1.0 / vec2(viewWidth, viewHeight), rim = min(uv, 1.0 - uv) - r * px;
-    if (min(rim.x, rim.y) < 0.0) return color; // nothing to compare with
-    float line = edgeAt(r, w, scale, shift, px);
+    float wide = (1.0 + 3.4 * min(near_ * 3.2, 1.0)) * max(viewHeight / 1440.0, 0.75), r = max(ceil(wide), 2.0);
+    vec2 px = 1.0 / vec2(viewWidth, viewHeight), rim = min(uv, 1.0 - uv) / px;
+    float line = edgeAt(r, w, scale, shift, px, rim);
     if (line <= 0.0) return color; // nearly all of the picture
     float kind = texture(colortex4, uv).g;
     if (abs(kind - KIND_THIN) < 0.05 || texture(depthtex0, uv).r < d) return color; // leaves; under water
-    line = max(edgeAt(r - 1.0, w, scale, shift, px), line * clamp(wide - r + 1.0, 0.0, 1.0)); // the outermost pixel only by half, or the width would jump
+    line = max(edgeAt(r - 1.0, w, scale, shift, px, rim), line * clamp(wide - r + 1.0, 0.0, 1.0)); // the outermost pixel only by half, or the width would jump
     vec4 p = gbufferProjectionInverse * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
     vec3 world = (gbufferModelViewInverse * vec4(p.xyz / p.w, 1.0)).xyz + cameraPosition;
     float broken = 0.45 + 0.75 * smoothstep(0.25, 0.75, texture(paint, paperAt(world) / 19.0).x);
-    line *= min(broken, 1.0) * float(INK_EDGES) * 0.01 * 1.15 * smoothstep(0.0179, 0.10, w);
+    line *= min(broken, 1.0) * float(INK_EDGES) * 0.01 * 1.15 * smoothstep(0.0179, 0.10, near_);
     return mix(color, color * color * vec3(0.55, 0.48, 0.66), min(line, 1.0));
 }
 #endif
@@ -103,7 +135,6 @@ vec3 ink(vec3 color) {
 #if TEST_VIEW > 0
 #ifndef NOTES
 uniform sampler2D colortex4;
-uniform sampler2D depthtex1; // without see-through blocks
 #endif
 uniform sampler2D colortex5;
 
@@ -119,7 +150,7 @@ void main() {
     color = ink(color);
 #endif
 #ifdef WATER
-    if (isEyeInWater == 1) color = dive(color);
+    color = isEyeInWater == 1 ? dive(color) : skim(color);
 #endif
 #ifdef GLOW
     // the halo. Never brighter than white, and quiet where the picture is bright already

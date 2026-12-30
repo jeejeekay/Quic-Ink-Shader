@@ -33,7 +33,7 @@ void main() {
     vec4 at = gl_Vertex;
     // Every sea has two faces nobody sees: the back of its surface and, at the bottom of the world, its underside.
     // The graphics card throws them away, but only after their corners are worked out: so that ends here
-    if (blockId == ID_WATER && abs(gl_Normal.y) > 0.98 && gl_Normal.y * (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y > 0.5) {
+    if (isWater(blockId) && abs(gl_Normal.y) > 0.98 && gl_Normal.y * (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y > 0.5) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }
@@ -41,17 +41,35 @@ void main() {
     level_ = 0.5 - at_midBlock.y / 64.0;
     turned = abs(gl_Normal.y) < 0.5 ? mix(1.0, gl_Color.a, 0.8) : 1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)); // slopes to the south and east are lighter
     fall = gl_Normal.y > 0.5 ? gl_Normal.xz / gl_Normal.y : vec2(0.0);
-    if (blockId == ID_WATER && abs(gl_Normal.y) < 0.5) {
+#ifdef WATER_EDGE
+    nook = nookLand = vec4(0.0);
+#endif
+    if (isWater(blockId) && abs(gl_Normal.y) < 0.5) {
         // the picture runs down a side as far as the side is high
         vec2 half_ = abs(texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
         bool foot = texcoord.y > mc_midTexCoord.y;
         float high = foot ? half_.y / max(half_.x, 0.001) : level_;
         crest = 1.0 - step(0.96, high);
+        vec2 out_ = -sign(at_midBlock.xz); // away from the middle of the block
+        bool faceX = abs(gl_Normal.x) > 0.5;
         if (foot) {
             sunk = high;
             at.y -= 0.004; // the game leaves a gap below it, a row of dark dots
             // the foot of a thin sheet stands out a little: so its edge can be seen from above, too, all the way round
-            at.xz -= sign(at_midBlock.xz) * 0.09 * crest * (1.0 - smoothstep(0.45, 0.80, high));
+            float wide = 0.09 * crest * (1.0 - smoothstep(0.45, 0.80, high));
+            at.xz += out_ * wide;
+#ifdef WATER_EDGE
+            nookLand.xy = vec2(0.5 + (faceX ? out_.y : out_.x) * (0.5 + wide), wide);
+        } else {
+            // Round a corner and along a straight edge these feet have to meet, not to overlap: the pixels see to that
+            // (seam()), but they need to know what kind of corner it is. The water there stands at the average of the four
+            // blocks that meet, with 0 for air: 1 for a corner that sticks out, 0 for a straight edge, -1 for one that goes in
+            float y = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y + cameraPosition.y, own = float(8 - (blockId - ID_WATER) % 8);
+            float full = (y - floor(y + at_midBlock.y / 64.0)) * 36.0, turn = full < own + 0.5 ? 1.0 : full > own * 2.0 + 1.5 ? -1.0 : 0.0;
+            bool end = (faceX ? out_.y : out_.x) > 0.0;
+            nookLand.xy = vec2(end ? 1.0 : 0.0, 0.0);
+            nook = end ? vec4(0.0, 0.0, 1.0, turn) : vec4(1.0, turn, 0.0, 0.0);
+#endif
         }
     }
     vec4 view = gl_ModelViewMatrix * at;
@@ -59,8 +77,10 @@ void main() {
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
 #ifdef WATER_EDGE
-    land = vec3(0.0);
-    if (gl_Normal.y > 0.5 && blockId == ID_WATER) land = landAt((gbufferModelViewInverse * view).y + cameraPosition.y, 1.0 - gl_Color.a);
+    if (gl_Normal.y > 0.5 && isWater(blockId)) {
+        float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
+        shoreCorner(at_midBlock.xyz, y - floor(y + at_midBlock.y / 64.0), 1.0 - gl_Color.a);
+    }
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     upward = gl_Normal.y;
@@ -126,7 +146,49 @@ layout(location = 1) out vec4 outGlow;
 // the biome's colour, as light as the ink was
 vec3 local(vec3 c) { return biome.a > 0.0 ? mix(c, biome.rgb * dot(c, vec3(0.33)), biome.a) : c; }
 
+// long strokes that run with the water. along, across: where, in blocks. x: how pale, y: how dark
+vec2 combed(float along, float across, float time, float blur) {
+    vec4 h = texture(paint, vec2(across / 2.6, (along - time) / 15.0));
+    return smoothstep(vec2(0.66, 0.60) - blur, vec2(0.66, 0.60) + blur, h.xz);
+}
+void stream(inout vec3 thin, inout float cover, vec2 at, float time, float far, float runs) {
+    float there = runs * (1.0 - smoothstep(40.0, 64.0, far)), y = seenPos.y + cameraPosition.y, pale = 0.0, dark = 0.0, steep = length(fall);
+    vec2 world = seenPos.xz + cameraPosition.xz;
+    float blur = 0.02 + far * 0.004;
+    if (upward < 0.5) { // what falls: strokes that run straight down
+        vec2 c = combed(-y * 0.8, (world.x + world.y) * 0.8, time * 2.4, blur);
+        pale = c.x * 0.8; dark = c.y * 0.6;
+    } else {
+        float wander = texture(paint, world / 37.0).x, wave = y * 9.0 + time * 0.8 + wander * 1.1, w = fwidth(wave), f = fract(wave);
+        float calm = (1.0 - smoothstep(0.25, 0.7, w)) * smoothstep(0.03, 0.08, steep);
+#if FLOW_LOOK == 1 // rings
+        float d = abs(f - 0.5) * 2.0;
+        pale = smoothstep(0.84 - w * 2.0, 0.88 + w, d) * calm * 0.8;
+#elif FLOW_LOOK == 2 // washes: each wave is a stroke of paint, dark at its front, running out behind
+        dark = f * f * (1.0 - smoothstep(1.0 - 0.03 - w, 1.0, f)) * calm;
+        pale = (1.0 - smoothstep(0.0, 0.5, f)) * smoothstep(0.0, 0.03 + w, f) * calm * 0.55;
+#elif FLOW_LOOK == 4 // brush waves: a pale line that swells and thins, the paint pooled before it
+        vec4 brush = texture(paint, world / 13.0);
+        float thick = 0.05 + 0.20 * smoothstep(0.35, 0.65, brush.y), d = abs(f - 0.5);
+        pale = (1.0 - smoothstep(thick * 0.5 - w * 0.5, thick * 0.5 + w, d)) * calm;
+        dark = (1.0 - smoothstep(0.0, 0.34, f - 0.5)) * step(0.5, f) * calm * 0.8;
+#else // lively ripples: finer, bent lines, two sets that run at different speeds, all downstream
+        vec4 bend = texture(paint, world / 10.0);
+        vec2 two = vec2(y * 9.0 + time * 0.8 + bend.x * 1.6, y * 9.0 + time * 1.15 + bend.z * 1.6 + 0.4), w2 = fwidth(two), d = abs(fract(two) - 0.5);
+        vec2 lines = 1.0 - smoothstep(vec2(0.055, 0.03) - w2 * 0.5, vec2(0.055, 0.03) + w2, d);
+        pale = max(lines.x * 0.85, lines.y * 0.45) * smoothstep(0.03, 0.08, steep) * (1.0 - smoothstep(0.25, 0.7, max(w2.x, w2.y)));
+#endif
+    }
+    pale *= there; dark *= there;
+    thin = mix(thin, thin * vec3(0.62, 0.74, 0.86), dark);
+    thin = mix(thin, mix(seaInk0, vec3(1.0), 0.5), pale * 0.7);
+    cover = mix(cover, 0.92, max(pale, dark) * 0.6);
+}
+
 vec4 inkWater() {
+#ifdef WATER_EDGE
+    if (nookLand.y > 0.0 && upward < 0.5 && seam() < 0.5) discard; // (left see-through, it would still stand in front of the next piece)
+#endif
     float far = length(seenPos);
     vec3 dir = seenPos / far;
     vec3 light = texture(lightmap, lmcoord).rgb;
@@ -184,7 +246,7 @@ vec4 inkWater() {
     // Water that runs, and every side, is a sheet: a second wash over whatever is behind it, be it land, the sea or
     // the void. Taken for deep it would be painted like the sea behind it, and be gone. (The sea itself is tilted, too,
     // where more runs in, but there it stands higher than any stream.) Shallow water looks the same, so they fit together
-    float runs = upward < 0.5 ? 1.0 : step(0.004, dot(fall, fall) * 250.0) * (1.0 - smoothstep(0.84, 0.875, level_));
+    float runs = upward < 0.5 || blockId > ID_WATER ? 1.0 : step(0.004, dot(fall, fall) * 250.0) * (1.0 - smoothstep(0.84, 0.875, level_));
     path = mix(path, min(path, 3.0), runs);
     down = mix(down, min(down, 1.5), runs);
     float sheet = max(runs, 1.0 - smoothstep(1.2, 4.0, down));
@@ -214,15 +276,7 @@ vec4 inkWater() {
     if (!creature && depth < 1.0) thin *= 0.84 + 0.44 * min(floorLight, 0.9);
     if (sheet > 0.0 && !creature) {
         cover *= mix(1.0, upward < 0.5 ? 0.84 : 0.76, sheet);
-        // running water shows how it runs: small crests lie across the slope, at even heights, and wander down it.
-        // The height goes on from block to block, so the crests do, too
-        if (runs > 0.0 && upward > 0.5 && far < 48.0) {
-            vec4 rough = texture(paint, at / 17.0);
-            float wave = (seenPos.y + cameraPosition.y) * 6.0 + time * 0.55 + rough.x * 1.3, w = fwidth(wave);
-            float line = smoothstep(0.86 - w * 2.0, 0.90 + w, abs(fract(wave) - 0.5) * 2.0 - (1.0 - smoothstep(0.44, 0.55, rough.y)) * 0.4) * (1.0 - smoothstep(24.0, 48.0, far)) * (1.0 - smoothstep(0.2, 0.6, w)) * runs * smoothstep(0.05, 0.10, length(fall)); // (on the level they would be blots)
-            thin = mix(thin, mix(seaInk0, vec3(1.0), 0.5), line * 0.6);
-            cover = mix(cover, 0.92, line * 0.6);
-        }
+        if (runs > 0.0 && far < 64.0) stream(thin, cover, at, time, far, runs);
         thin *= turned;
     }
     float alpha = mix(cover, 1.0, veil);
@@ -230,7 +284,7 @@ vec4 inkWater() {
     color = local(color) * lit;
 
 #if WATER_SHINE > 0
-    if (upward > 0.5) {
+    if (upward > 0.5 && dir.y < 0.0) { // (seen from below it has no shine)
         const float shine = float(WATER_SHINE) * 0.01;
         vec3 normal = normalize(vec3(-slope.x, 11.0 / max(calm, 0.12), -slope.y));
         vec3 mirror = reflect(dir, normal);
@@ -330,7 +384,7 @@ void main() {
     vec4 color;
     vec3 shine = vec3(0.0);
 #ifdef WATER
-    if (blockId == ID_WATER) color = inkWater();
+    if (isWater(blockId)) color = inkWater();
     else
 #endif
     if (blockId > ID_LIQUIDS) color = otherLiquid(shine);
@@ -339,7 +393,7 @@ void main() {
     outColor = vec4(gameFog(color.rgb, dist, seenPos) * color.a, color.a);
     outGlow = vec4(shine * gameFogFade(dist), color.a); // covers what glows behind it as much as it covers the rest
 #if TEST_VIEW > 0
-    outNote = vec4(viewDist, blockId == ID_WATER ? KIND_WATER : KIND_GLASS, 0.0, 1.0);
+    outNote = vec4(viewDist, isWater(blockId) ? KIND_WATER : KIND_GLASS, 0.0, 1.0);
 #endif
 }
 #endif
