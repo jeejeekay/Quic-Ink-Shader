@@ -32,7 +32,7 @@ def generate():
                 head = ['#version 330 compatibility', f'#define {ext.upper()}', f'#define WORLD_{world.upper()}', *(f'#define {x}' for x in defs)]
                 (d / f'{name}.{ext}').write_text('\n'.join(head) + f'\n#include "/program/{prog}.glsl"\n', newline='\n')
     p = S / 'shaders.properties'; t = p.read_text()
-    p.write_text(t[:t.index(MARK)] + MARK + ''.join(f'program.world_{w}/{n}.enabled={o}\n' for w in WORLDS for n, o in SWITCH.items()), newline='\n')
+    p.write_text(t[:t.index(MARK)] + MARK + ''.join(f'#ifndef {o}\n' + ''.join(f'program.world_{w}/{n}.enabled=false\n' for w in WORLDS for n in SWITCH if SWITCH[n] == o) + '#endif\n' for o in dict.fromkeys(SWITCH.values())), newline='\n')
     (S / 'dimension.properties').write_text('\n'.join(lines) + '\n', newline='\n')
 def pack(out):
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:

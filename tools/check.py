@@ -25,6 +25,8 @@ CREATE = '''void clrwl_computeFragment(vec4 s, out vec4 c, out vec2 l, out float
 FULL = ('final', 'composite', 'composite1')
 def patch(src, name, stage):
     if name in FULL and stage == 'vsh': src = src.replace('ftransform()', 'vec4(A_pos.xy * 2.0 - 1.0, 0.0, 1.0)').replace('gl_MultiTexCoord0', 'vec4(A_pos, 1.0)')
+    if name.startswith('clrwl'): # Colorwheel swaps these words for its own texture, wherever they stand
+        src = re.sub(r'uniform sampler2D (tex|gtexture);', 'uniform sampler2D flw_diffuseTex;', src); src = '\n'.join(l if re.match(r'\w+ \w+\(', l) else re.sub(r'\b(tex|gtexture)\b', 'flw_diffuseTex', l) for l in src.split('\n'))
     for a, b in SUB.items(): src = src.replace(a, b)
     head = '#version 410 core\n' + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
     return src.replace('#version 330 compatibility', head, 1)
@@ -55,7 +57,7 @@ def main():
         hw = z / f * asp; x0, x1 = (-1 + i / 4) * hw, (-1 + (i + 1) / 4) * hw; h = z / f
         q = np.array([[x0,-h,-z],[x1,-h,-z],[x0,h,-z],[x1,h,-z]], 'f4')
         d = {'A_pos': q, 'A_col': np.tile([1, 1, 1, alpha], (4, 1)), 'A_uv': np.full((4, 2), .5), 'A_lm': np.full((4, 2), 240.), 'A_n': np.tile([0, 1, 0], (4, 1)), 'mc_Entity': np.tile([block, 0, 0], (4, 1))}
-        put(p, U_mv=m(I), U_p=m(P), gbufferModelViewInverse=m(I), fogStart=900., fogEnd=1000., fogShape=1, fogColor=(0, 0, 0), viewWidth=W, viewHeight=H, gbufferProjection=m(P), gbufferProjectionInverse=m(np.linalg.inv(P)), depthtex1=1, gtexture=0, lightmap=0)
+        put(p, U_mv=m(I), U_p=m(P), gbufferModelViewInverse=m(I), fogStart=900., fogEnd=1000., fogShape=1, fogColor=(0, 0, 0), viewWidth=W, viewHeight=H, gbufferProjection=m(P), gbufferProjectionInverse=m(np.linalg.inv(P)), depthtex1=1, gtexture=0, flw_diffuseTex=0, lightmap=0)
         content = [(ctx.buffer(v.astype('f4').tobytes()), f'{v.shape[1]}f', k) for k, v in d.items() if k in p]
         white.use(0); D1 and D1[0].use(1); fb[to].use(); ctx.vertex_array(p, content).render(moderngl.TRIANGLE_STRIP)
     T = {k: program(ctx, 'overworld', v, {'TEST_VIEW': 1}) for k, v in dict(solid='gbuffers_terrain_solid', water='gbuffers_water', eyes='gbuffers_spidereyes', tank='gbuffers_block', create='clrwl_gbuffers').items()}

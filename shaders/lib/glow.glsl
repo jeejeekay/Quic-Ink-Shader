@@ -1,7 +1,8 @@
 // What glows, and how it lives.
 
 // Only the bright pixels of a block glow: the flame, not the stick
-float glowOf(vec3 tex) { return smoothstep(0.55, 0.95, max(tex.r, max(tex.g, tex.b))); }
+// (never call anything "tex" in here: Colorwheel swaps that word for its own texture)
+float glowOf(vec3 color) { return smoothstep(0.55, 0.95, max(color.r, max(color.g, color.b))); }
 
 // Lit as brightly as can be (light 15, which no block next to a lamp reaches) and with a colour of its own
 float selfLit(float blockLight, vec3 color) {

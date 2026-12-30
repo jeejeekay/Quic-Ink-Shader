@@ -8,10 +8,17 @@ vec3 timeOfDay(float h) {
 }
 
 void waterColors(vec3 time, out vec3 c0, out vec3 c1, out vec3 c2, out vec3 c3) {
-    c0 = HEX(0xa2dabb) * time.x + HEX(0xa3d0a9) * time.y + HEX(0x429d8f) * time.z;
-    c1 = HEX(0x41a699) * time.x + HEX(0x3d918a) * time.y + HEX(0x216d6d) * time.z;
-    c2 = HEX(0x1f6b70) * time.x + HEX(0x2a4e62) * time.y + HEX(0x14454e) * time.z;
-    c3 = HEX(0x123c49) * time.x + HEX(0x1d2440) * time.y + HEX(0x09232d) * time.z;
+    // clearer than in the mock-ups since 2026-12-29: "much more intense", and not muddy
+    c0 = HEX(0xa6e8cb) * time.x + HEX(0xc4dcb0) * time.y + HEX(0x5cb8a8) * time.z;
+    c1 = HEX(0x3fc0ae) * time.x + HEX(0x4fa99c) * time.y + HEX(0x2b8790) * time.z;
+    c2 = HEX(0x1c8b9c) * time.x + HEX(0x3d7598) * time.y + HEX(0x1d5c7c) * time.z;
+    c3 = HEX(0x1b5f8e) * time.x + HEX(0x3f4a88) * time.y + HEX(0x1c3d6a) * time.z;
+}
+
+// two more pigments that bleed into the water here and there
+void waterAccents(vec3 time, out vec3 a, out vec3 b) {
+    a = HEX(0x27b186) * time.x + HEX(0xd8788a) * time.y + HEX(0x239a86) * time.z;
+    b = HEX(0x3568c4) * time.x + HEX(0x6a48a4) * time.y + HEX(0x3a3f92) * time.z;
 }
 
 // what is brightest: foam, glitter

@@ -12,6 +12,7 @@ out vec3 seenPos;
 out float viewDist;
 flat out int blockId;
 out float life;
+out vec2 place;
 uniform vec3 cameraPosition;
 uniform float frameTimeCounter;
 #include "/lib/glow.glsl"
@@ -25,15 +26,18 @@ void main() {
     seenPos = mat3(gbufferModelViewInverse) * view.xyz;
     viewDist = -view.z;
     blockId = int(mc_Entity.x + 0.5);
-    life = blockId == ID_GLOW ? breath(seenPos + cameraPosition, frameTimeCounter) : 1.0;
+    vec3 world = seenPos + cameraPosition; // where on the lava: falls run down
+    place = abs(gl_Normal.y) > 0.5 ? world.xz : vec2(world.x + world.z, world.y * 0.8 + frameTimeCounter * 0.9 * float(GLOW_LIFE) * 0.01);
+    life = blockId == ID_GLOW ? breath(world, frameTimeCounter) : 1.0;
 }
 #endif
 
 #ifdef FSH
 #include "/lib/fog.glsl"
 #include "/lib/glow.glsl"
+uniform float frameTimeCounter;
+#include "/lib/paint.glsl"
 #include "/lib/lava.glsl"
-uniform vec3 cameraPosition;
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 
@@ -44,6 +48,7 @@ in vec3 seenPos;
 in float viewDist;
 flat in int blockId;
 in float life;
+in vec2 place;
 
 /* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
@@ -51,27 +56,27 @@ layout(location = 1) out vec4 outNote;
 layout(location = 2) out vec4 outGlow;
 
 void main() {
-    vec4 tex = texture(gtexture, texcoord);
+    vec4 pic = texture(gtexture, texcoord);
 #ifdef CUTOUT
-    if (tex.a < 0.1) discard;
+    if (pic.a < 0.1) discard;
 #endif
-    vec4 color = tex * tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
+    vec4 color = pic * tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
     float dist = fogDistance(seenPos);
     float glow = 0.0;
     vec3 shine = vec3(0.0);
     if (blockId == ID_GLOW) {
-        glow = glowOf(tex.rgb);
-        shine = tex.rgb * tint.rgb * glow * life;
+        glow = glowOf(pic.rgb);
+        shine = pic.rgb * tint.rgb * glow * life;
     }
 #ifdef LAVA
     else if (blockId == ID_LAVA) {
-        color.rgb = liveLava(color.rgb, seenPos + cameraPosition, length(seenPos), shine);
+        color.rgb = liveLava(pic.rgb, place, length(seenPos), 1.0, shine);
         glow = 1.0;
     }
 #else
     else if (blockId == ID_LAVA) {
         glow = 1.0;
-        shine = tex.rgb * vec3(1.0, 0.80, 0.55) * 0.8;
+        shine = pic.rgb * vec3(1.0, 0.80, 0.55) * 0.8;
     }
 #endif
     outColor = vec4(gameFog(color.rgb, dist), color.a);

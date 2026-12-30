@@ -17,6 +17,7 @@ out vec4 tint;
 out vec3 seenPos;
 out float viewDist;
 out float upward;
+out vec2 place;
 flat out int blockId;
 flat out vec3 toLight;
 flat out vec3 water0;
@@ -24,6 +25,10 @@ flat out vec3 water1;
 flat out vec3 water2;
 flat out vec3 water3;
 flat out vec3 lightest;
+flat out vec3 accentA;
+flat out vec3 accentB;
+uniform vec3 cameraPosition;
+uniform float frameTimeCounter;
 
 void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
@@ -34,10 +39,13 @@ void main() {
     seenPos = mat3(gbufferModelViewInverse) * view.xyz;
     viewDist = -view.z;
     upward = gl_Normal.y;
+    // falls run down, everything else lies flat
+    vec3 world = seenPos + cameraPosition;
+    place = abs(upward) > 0.5 ? world.xz : vec2(world.x + world.z, world.y * 0.6 + frameTimeCounter * 1.6);
     blockId = int(mc_Entity.x + 0.5);
 
     // the same for the whole sea, so worked out per corner and not per pixel
-    toLight = water0 = water1 = water2 = water3 = lightest = vec3(0.0);
+    toLight = water0 = water1 = water2 = water3 = lightest = accentA = accentB = vec3(0.0);
 #ifdef WATER
     if (blockId == ID_WATER) {
         float height = sin(sunAngle * 6.2831853);
@@ -45,6 +53,7 @@ void main() {
         toLight = normalize(mat3(gbufferModelViewInverse) * sunPosition) * (height < 0.0 ? -1.0 : 1.0);
         waterColors(time, water0, water1, water2, water3);
         lightest = lightColor(time);
+        waterAccents(time, accentA, accentB);
         // rain: greyer and darker
         vec3 grey = vec3(0.30, 0.34, 0.35);
         water0 = mix(water0, dot(water0, grey) * vec3(0.85, 0.95, 0.95), rainStrength * 0.6);
@@ -59,6 +68,8 @@ void main() {
         water1 = mix(water1, own * dot(water1, vec3(0.33)), share);
         water2 = mix(water2, own * dot(water2, vec3(0.33)), share);
         water3 = mix(water3, own * dot(water3, vec3(0.33)), share);
+        accentA = mix(accentA, water1, share);
+        accentB = mix(accentB, water2, share);
     }
 #endif
 }
@@ -66,10 +77,10 @@ void main() {
 
 #ifdef FSH
 #include "/lib/fog.glsl"
-#include "/lib/wash.glsl"
+#include "/lib/paint.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
-uniform sampler2D ripples; // r, g slope, b height of the ripples; a cells for the foam
+uniform sampler2D ripples; // r, g slope, b height of the ripples; a the grain of the paper
 uniform sampler2D depthtex1; // everything solid
 uniform sampler2D colortex4;
 uniform mat4 gbufferModelViewInverse;
@@ -88,6 +99,7 @@ in vec4 tint;
 in vec3 seenPos;
 in float viewDist;
 in float upward;
+in vec2 place;
 flat in int blockId;
 flat in vec3 toLight;
 flat in vec3 water0;
@@ -95,6 +107,8 @@ flat in vec3 water1;
 flat in vec3 water2;
 flat in vec3 water3;
 flat in vec3 lightest;
+flat in vec3 accentA;
+flat in vec3 accentB;
 
 // Blended as "ONE ONE_MINUS_SRC_ALPHA": colours go out already multiplied by how much they cover
 #if TEST_VIEW > 0
@@ -115,24 +129,29 @@ vec4 inkWater() {
     // out in the open the ink colours are what they are; in a cave they are as dark as the cave
     vec3 lit = mix(light, vec3(1.0), smoothstep(0.35, 0.9, lmcoord.y));
 
-    // ripples: two layers that drift apart, gone where they would only flicker
-    vec2 at = seenPos.xz + cameraPosition.xz;
-    float calm = 1.0 / (1.0 + far * far * 0.00025);
-    vec4 r1 = texture(ripples, at / 42.0 + frameTimeCounter * vec2(0.006, 0.003));
-    vec4 r2 = texture(ripples, (at.yx * vec2(1.0, -1.0)) / 25.0 + frameTimeCounter * vec2(-0.005, 0.007));
+    // the swell: two layers that drift apart, gone where they would only flicker
+    vec2 at = place;
+    float calm = 1.0 / (1.0 + far * far * 0.00025), time = frameTimeCounter;
+    vec4 r1 = texture(ripples, at / 42.0 + time * vec2(0.010, 0.005));
+    vec4 r2 = texture(ripples, (at.yx * vec2(1.0, -1.0)) / 25.0 + time * vec2(-0.008, 0.012));
     vec2 slope = (r1.rg * 2.0 - 1.0) + (r2.gr * 2.0 - 1.0) * vec2(-0.6, 0.6);
     float height = (r1.b * 0.62 + r2.b * 0.38) * 2.0 - 1.0;
 
-    // the wet paint: big soft blots, and smaller ones that the ripples push about
+    // the paint: broad strokes and small ones that cross them, all pushed about by the swell
     const float wet = float(WATER_WASH) * 0.01;
-    float blot = texture(ripples, at / 170.0 + frameTimeCounter * 0.0006).b - 0.5;
-    float bleed = (texture(ripples, at / 37.0 + slope * 0.02 + blot * 0.3).b - 0.5) * calm;
+    Strokes big = strokesAt(at + time * vec2(0.30, 0.16), slope * 1.6, 54.0, time, vec4(0.0, 2.0, 4.0, 1.0));
+    Strokes small = strokesAt(at.yx * vec2(1.0, -1.0) + time * vec2(-0.24, 0.34), slope * 0.9, 22.0, time * 1.4, vec4(3.0, 0.5, 5.0, 2.0));
+    // pigment settles in the hollows of the paper
+    float tooth = (texture(ripples, at / 5.0).a - 0.5) * smoothstep(0.35, 0.9, calm);
+    float thick = thickness(big, small, 1.15 * wet) + tooth * 0.20 * wet;
 
-    if (isEyeInWater == 1) { // from below: a bright window upward, paint at the sides
+    if (isEyeInWater == 1) { // from below: a bright window upward, thin paint across it
         float up = smoothstep(0.12, 0.62, dir.y);
-        float crest = smoothstep(0.02, 0.45, height + bleed * wet * 0.5);
-        vec3 paint = mix(mix(water1, water0, up * 0.6 + crest * 0.4), lightest, crest * crest * 0.55);
-        return vec4(paint * lit, mix(0.90, float(SURFACE_BELOW) * 0.01, up) * (0.75 + 0.35 * crest));
+        float glint = smoothstep(0.24, 0.29, height + (small.hills.z - 0.5) * 0.35);
+        vec3 paint_ = glaze(mix(mix(water1, water0, up * 0.7), accentB, big.wet.y * 0.22), thick);
+        float rims = max(max(big.rim.x, big.rim.y), max(small.rim.x, big.rim.z));
+        float over = mix(0.92, float(SURFACE_BELOW) * 0.01 * (0.45 + 0.45 * thick), up) + rims * 0.22;
+        return vec4(mix(paint_, lightest, glint * 0.8) * lit, clamp(max(over, glint * 0.55), 0.0, 0.96));
     }
 
     // what is behind the water: how far through it, and how deep below the surface
@@ -157,16 +176,21 @@ vec4 inkWater() {
     float d = (creature ? 1000.0 : max(down, path * 0.62)) * (24.0 / float(VEIL_END));
     float t = d < 4.0 ? d * 0.04 : d < 14.0 ? 0.16 + (d - 4.0) * 0.029 : d < 30.0 ? 0.45 + (d - 14.0) * 0.0219 : min(0.8 + (d - 30.0) * 0.0067, 1.0);
     float edge;
-    t = wash(t - height * 0.04 * calm, 6.0, (blot * 1.5 + bleed * 0.9) * wet * smoothstep(0.0, 6.0, d), edge);
-    vec3 ink = deepness(t) * (1.0 - edge * 0.10 * wet * calm) * (1.0 + (blot * 0.35 + bleed * 0.25) * wet);
+    t = washes(t + (big.hills.z - 0.5) * 0.30 * wet * smoothstep(0.5, 9.0, d) - height * 0.03 * calm, 6.0, edge);
+    // other pigments bleed in, wet in wet
+    vec3 ink = deepness(t);
+    ink = mix(ink, accentA * (1.15 - 0.55 * t), big.wet.x * smoothstep(0.35, 0.95, big.hills.x) * 0.50 * wet);
+    ink = mix(ink, accentB * (1.20 - 0.35 * t), big.wet.y * smoothstep(0.35, 0.95, big.hills.y) * (0.15 + 0.45 * t) * wet);
+    thick += edge * 0.45 * wet;
+    ink = glaze(ink, thick);
 
     // the veil. It ends at exactly 1: what is below is gone, not just faint. Its edge runs like wet paint
-    float run = creature ? 0.0 : (blot + bleed) * wet * 0.22;
     float veil = max(smoothstep(float(VEIL_START), float(VEIL_END), down), smoothstep(float(VEIL_START) * 1.5, float(VEIL_END) * 1.42, path));
+    float run = creature ? 0.0 : (big.hills.w - 0.5) * wet * 0.45;
     veil = clamp(veil + run * veil * (1.0 - veil) * 4.0, 0.0, 1.0);
-    float cover = min((0.15 + 0.43 * smoothstep(0.0, 15.0, path)) * float(WATER_COVER) * 0.01, 0.95);
-    // over a dark floor it is a little less turquoise, but never none: blocks side by side must not look cut off
-    vec3 thin = creature ? water3 * 0.9 : mix(water3 * 0.9, ink, 0.55 + 0.45 * smoothstep(0.08, 0.45, floorLight));
+    // thin water: strokes over what lies below, stronger where the paint is thick
+    float cover = clamp((0.13 + 0.42 * smoothstep(0.0, 15.0, path)) * (0.35 + 0.65 * thick) * float(WATER_COVER) * 0.01, 0.0, 0.95);
+    vec3 thin = creature ? water3 * 0.8 : mix(water3 * 0.9, ink, 0.6 + 0.4 * smoothstep(0.08, 0.45, floorLight));
     float alpha = mix(cover, 1.0, veil);
     vec3 color = mix(thin * cover, ink, veil) / max(alpha, 0.001) * lit;
 
@@ -179,17 +203,20 @@ vec4 inkWater() {
         float open = smoothstep(0.55, 0.95, lmcoord.y);
         // the sky in the water, more of it the flatter you look
         float facing = 1.0 - clamp(-dir.y, 0.0, 1.0);
-        float glass = (0.02 + 0.70 * facing * facing * facing * facing * facing) * shine * open;
-        color = mix(color, mix(fogColor, skyColor, smoothstep(0.0, 0.7, mirror.y)), glass);
-        // light on the crests: a thin wash
-        float crest = smoothstep(0.08, 0.50, height + bleed * 0.5) * calm * 0.16 * open * shine;
+        float glass = (0.02 + 0.55 * facing * facing * facing * facing * facing) * shine * open;
+        // painted as well, or the far sea would be plain grey
+        color = mix(color, glaze(mix(fogColor, skyColor, smoothstep(0.0, 0.7, mirror.y)), 0.55 + 0.75 * thick), glass);
+        // light on the crests: strokes where the paper was left white
+        float lift = height * 0.8 + (small.hills.z - 0.5) * 0.62;
+        float crest = smoothstep(0.33, 0.33 + max(fwidth(lift) * 2.0, 0.05), lift) * smoothstep(0.25, 0.75, calm) * 0.40 * open * shine;
         // and the path of the sun or the moon: left white, like paper
         vec3 flat_ = normalize(mirror * vec3(1.0, 0.25, 1.0)), lamp = normalize(toLight * vec3(1.0, 0.25, 1.0));
         float g = pow(max(dot(mirror, toLight), 0.0), 90.0) * 0.32 + pow(max(dot(flat_, lamp), 0.0), 420.0) * 0.5;
         g *= (0.35 + 1.3 * smoothstep(-0.1, 0.35, height)) * smoothstep(-0.02, 0.10, toLight.y) * (1.0 - rainStrength) * open * shine;
-        g = smoothstep(0.10, 0.55, g) * 0.52;
-        color = mix(mix(color, water0, crest), lightest, g);
-        alpha = max(alpha, max(glass, g));
+        g *= 0.7 + 0.6 * small.hills.x;
+        g = smoothstep(0.16, 0.16 + max(fwidth(g) * 1.5, 0.03), g) * 0.72;
+        color = mix(mix(color, mix(water0, vec3(1.0), 0.35) * lit, crest), lightest, g);
+        alpha = max(alpha, max(max(glass, g), crest));
     }
 #endif
     return vec4(color + grain(gl_FragCoord.xy), alpha);

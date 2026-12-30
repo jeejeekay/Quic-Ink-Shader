@@ -18,7 +18,7 @@ void main() {
 
 #ifdef FSH
 uniform sampler2D colortex0;
-#include "/lib/wash.glsl"
+#include "/lib/paint.glsl"
 in vec2 uv;
 flat in vec3 water0;
 flat in vec3 water1;
@@ -31,6 +31,7 @@ uniform sampler2D ripples;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform int isEyeInWater;
+uniform float frameTimeCounter;
 uniform ivec2 eyeBrightnessSmooth;
 uniform float blindness;
 uniform float darknessFactor;
@@ -49,9 +50,12 @@ vec3 dive(vec3 color) {
     vec2 side = dir.xz / max(length(dir.xz), 0.001); // on a circle, so that it closes without a seam
     float shaft = texture(ripples, side * 0.8 + vec2(0.0, up * 0.0012)).b * 0.6 + texture(ripples, side * 1.4 + vec2(0.61, up * -0.001)).b * 0.5;
     shaft = smoothstep(0.55, 0.85, shaft) * smoothstep(-22.0, 38.0, up);
-    float blot = texture(ripples, side * 0.32 + vec2(0.3, up * 0.006)).b - 0.5, edge;
-    float t = wash(0.60 - up / 62.0 - shaft * 0.2, 7.0, blot * 1.6 * float(WATER_WASH) * 0.01, edge);
-    vec3 ink = ramp4(water0, water1, water2, water3, t) + grain(gl_FragCoord.xy);
+    float time = frameTimeCounter, edge;
+    Strokes big = strokesAt(side * 15.0 + vec2(time * 0.10, up * 0.34 - time * 0.14), vec2(0.0), 38.0, time, vec4(0.0, 2.0, 4.0, 1.0));
+    Strokes small = strokesAt(side.yx * 11.0 + vec2(up * 0.22 + time * 0.12, 0.0), vec2(0.0), 15.0, time, vec4(3.0, 0.5, 5.0, 2.0));
+    const float wet = float(WATER_WASH) * 0.01;
+    float t = washes(0.58 - up / 66.0 - shaft * 0.2 + (big.hills.z - 0.5) * 0.35 * wet, 6.0, edge);
+    vec3 ink = glaze(ramp4(water0, water1, water2, water3, t), thickness(big, small, 0.75 * wet) + edge * 0.35 * wet) + grain(gl_FragCoord.xy);
     float open = max(smoothstep(0.0, 200.0, float(eyeBrightnessSmooth.y)), nightVision * 0.7);
     ink *= (0.10 + 0.90 * open) * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor);
     return mix(color, ink, smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), dist));
