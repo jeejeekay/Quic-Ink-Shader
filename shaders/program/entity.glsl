@@ -12,6 +12,8 @@ out vec4 tint;
 out vec3 seenPos;
 #ifdef HAND
 flat out float lamp; // how brightly the thing in this hand shines, 0 to 1
+#elif defined GLOW_BEAMS
+flat out float full;
 #endif
 
 void main() {
@@ -40,6 +42,13 @@ void main() {
         vec3 normal = gl_Normal * mat3(gbufferModelView);
         tint.rgb *= min(1.0, (max(0.0, dot(lampA, normal)) + max(0.0, dot(lampB, normal))) * 0.6 + 0.4);
     }
+#if !defined HAND && defined GLOW_BEAMS
+    // Light 15 means "at full brightness": beams, warnings, sparks, flames (and whoever stands in fire)
+    full = step(239.0, gl_MultiTexCoord1.x);
+#ifndef PARTICLES
+    if (gl_Normal == vec3(0.0, 0.0, 1.0)) full *= 0.35; // warnings on the ground: large, and they must stay easy to read
+#endif
+#endif
     lmcoord.x = withHeld(lmcoord.x, seenPos);
 #ifndef HAND
     bendWorld(seenPos, view, gl_Position);
@@ -57,9 +66,11 @@ in vec2 lmcoord;
 in vec4 tint;
 in vec3 seenPos;
 
-#ifdef HAND
 #include "/lib/glow.glsl"
+#ifdef HAND
 flat in float lamp;
+#elif defined GLOW_BEAMS
+flat in float full;
 #endif
 /* DRAWBUFFERS:046 */
 void main() {
@@ -71,12 +82,23 @@ void main() {
 #endif
     color *= tint;
     color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
+#if !defined HAND && defined GLOW_BEAMS
+    vec3 shine = vec3(0.0);
+    if (full > 0.0) {
+        // Quicreate's beams and orbs are built of plain white squares in a colour: all of them glows. Of other things
+        // only what is bright and has a colour, or smoke, name tags and white mobs would
+        float most = max(color.r, max(color.g, color.b)), least = min(color.r, min(color.g, color.b));
+        shine = color.rgb * full * color.a * (textureSize(gtexture, 0).x <= 8 ? 0.85 * most : 0.9 * glowOf(color.rgb) * smoothstep(0.20, 0.55, 1.0 - least / max(most, 0.01)));
+    }
+#endif
     color.rgb *= texture(lightmap, lmcoord).rgb;
     color.rgb = gameFog(color.rgb, fogDistance(seenPos), seenPos);
 #ifdef HAND
     // a lamp is lit from within: no side of it lies in the shade
     color.rgb = mix(color.rgb, max(color.rgb, pure * 1.08), smoothstep(0.0, 0.7, shines));
     gl_FragData[2] = vec4(pure * glowOf(pure) * shines * 0.7, color.a);
+#elif defined GLOW_BEAMS
+    gl_FragData[2] = vec4(shine * gameFogFade(fogDistance(seenPos)), color.a);
 #else
     gl_FragData[2] = vec4(0.0, 0.0, 0.0, color.a);
 #endif

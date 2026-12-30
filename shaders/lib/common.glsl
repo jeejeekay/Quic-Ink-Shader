@@ -34,6 +34,19 @@ const bool colortex8Clear = false;
 #define ID_GLOW 10010
 #define ID_LAVA 10011
 #define ID_GRASS 10012
+#define ID_LIQUIDS 10020 // and up: + LIQUID_...
+#define ID_TANK_PIPE 10040 // the glass pipes of Ore Fish Farm
+#define ID_TANK 10100 // and up: its fish tanks. + 16 lava, + 32 void; + 1 2 4 8 joined to a tank in the north, east, south, west
+
+#define LIQUID_WATER 0
+#define LIQUID_OIL 1
+#define LIQUID_FUEL 2
+#define LIQUID_CRYO 3
+#define LIQUID_ACID 4
+#define LIQUID_SODA 5
+#define LIQUID_GAS 6
+#define LIQUID_VOID 7
+#define LIQUID_LAVA 8
 
 bool near(float a, float b) { return abs(a - b) < 0.2; }
 

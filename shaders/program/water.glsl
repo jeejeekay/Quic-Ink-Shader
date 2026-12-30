@@ -5,6 +5,7 @@
 
 #ifdef VSH
 #include "/lib/held.glsl"
+#include "/lib/shore.glsl"
 #include "/lib/paper.glsl"
 in vec3 mc_Entity;
 uniform mat4 gbufferModelViewInverse;
@@ -14,9 +15,9 @@ out vec2 lmcoord;
 out vec4 tint;
 out vec3 seenPos;
 flat out float upward;
-out vec3 land; // x 1 at corners that touch land, y 1 where it lies all round, z 1 where water runs in from above
 out vec2 place;
 flat out int blockId;
+flat out vec2 fall; // how steeply a stream slopes, and where to
 flat out float low; // the side of a shallow stream, not of a waterfall
 flat out vec4 biome; // its colour, and how much of it shows
 uniform sampler2D gtexture;
@@ -26,7 +27,14 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     blockId = int(mc_Entity.x + 0.5);
     vec4 at = gl_Vertex;
+    // Every sea has two faces nobody sees: the back of its surface and, at the bottom of the world, its underside.
+    // The graphics card throws them away, but only after their corners are worked out: so that ends here
+    if (blockId == ID_WATER && abs(gl_Normal.y) > 0.98 && gl_Normal.y * (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y > 0.5) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
     low = 0.0;
+    fall = gl_Normal.y > 0.5 ? gl_Normal.xz / gl_Normal.y : vec2(0.0);
     if (blockId == ID_WATER && abs(gl_Normal.y) < 0.5) {
         // the picture runs down a side as far as the side is high
         vec2 half_ = abs(texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
@@ -37,18 +45,9 @@ void main() {
     gl_Position = gl_ProjectionMatrix * view;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
-    land = vec3(0.0);
 #ifdef WATER_EDGE
-    // Is there land at this corner? The game darkens the corners of water next to solid blocks: each of the
-    // three neighbours on its own level takes a fifth of the gap above the water, each of the four one level
-    // higher (a cliff, a pier) a fifth of the rest. So both can be told apart. This comes from the world, not
-    // from the screen: whatever stands in front, it holds. Needs smooth lighting in the game
-    if (gl_Normal.y > 0.5) {
-        float h = fract((gbufferModelViewInverse * view).y + cameraPosition.y), gap = 1.0 - h, dark = 1.0 - gl_Color.a;
-        if (gap < 0.04 || gap > 0.98) land = vec3(1.0, 0.0, 1.0); // drawn up to the full height: water runs in from above, and foams
-        else if (gap < 0.3) land.xy = step(vec2(0.1, 0.5) * gap, vec2(dark - floor(dark / (0.2 * h) + 0.02) * 0.2 * h));
-        else land.xy = step(vec2(0.04, 0.5 * gap), vec2(dark)); // a stream, sloping: the two can't be told apart there
-    }
+    land = vec3(0.0);
+    if (gl_Normal.y > 0.5 && blockId >= ID_WATER && blockId < ID_TANK_PIPE) land = landAt((gbufferModelViewInverse * view).y + cameraPosition.y, 1.0 - gl_Color.a);
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     upward = gl_Normal.y;
@@ -63,10 +62,9 @@ void main() {
 
 #ifdef FSH
 #include "/lib/fog.glsl"
-#ifndef PAINTED_SKY
 #include "/lib/palette.glsl"
-#endif
-#include "/lib/paint.glsl"
+#include "/lib/liquid.glsl"
+#include "/lib/lava.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 uniform sampler2D ripples; // r, g slope, b height of the ripples; a the grain of the paper
@@ -81,23 +79,16 @@ in vec2 texcoord;
 in vec2 lmcoord;
 in vec4 tint;
 in vec3 seenPos;
+#include "/lib/shore.glsl"
 flat in float upward;
 #define viewDist (1.0 / gl_FragCoord.w)
-in vec3 land;
 in vec2 place;
 flat in int blockId;
+flat in vec2 fall;
 flat in float low;
 flat in vec4 biome;
 
-// The colours of this hour and how the paint lies: the same for the whole sea, so worked out once per frame
-// (shaders.properties, written by tools/build.py from lib/palette.glsl)
-uniform vec3 seaInk0; // light to dark
-uniform vec3 seaInk1;
-uniform vec3 seaInk2;
-uniform vec3 seaInk3;
-uniform vec3 seaBleedA;
-uniform vec3 seaBleedB;
-uniform vec3 seaLight;
+// More of what is worked out once per frame (see lib/liquid.glsl)
 uniform vec3 seaSky0; // from the horizon up
 uniform vec3 seaSky1;
 uniform vec3 seaSky2;
@@ -115,24 +106,6 @@ layout(location = 2) out vec4 outNote;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outGlow;
 
-#ifdef WATER_EDGE
-// How far to the land, in blocks; 1 for "too far to matter". land.x is a slope within each half of a block,
-// and the way it falls tells how the land lies there
-float shoreAt() {
-    vec2 at = seenPos.xz + cameraPosition.xz, ax = dFdx(seenPos.xz), ay = dFdy(seenPos.xz);
-    float fx = dFdx(land.x), fy = dFdy(land.x), area = ax.x * ay.y - ay.x * ax.y;
-    if (land.x < 0.3) return 1.0;
-    vec2 p = fract(at), slope = abs(area) < 1.0e-12 ? vec2(0.0) : floor(vec2(fx * ay.y - fy * ax.y, fy * ax.x - fx * ay.x) / area + 0.5);
-    if (slope == vec2(0.0)) { // all of it touches land: the inside of a corner, or a trench, which stays plain
-        vec2 rim = min(p, 1.0 - p);
-        if (land.z > 0.001) return 0.62 - 0.75 * texture(paint, at / 6.0).z; // water runs in from several sides: it churns
-        return land.y > 0.001 ? min(rim.x, rim.y) : 1.0;
-    }
-    if (slope.x * slope.y == 0.0) return 1.0 - land.x; // a straight shore
-    vec2 corner = step(0.0, slope), off = abs(p - corner);
-    return land.x + dot(slope, corner - p) > 1.5 ? min(off.x, off.y) : length(off); // land on two sides, or only its tip
-}
-#endif
 
 // the biome's colour, as light as the ink was
 vec3 local(vec3 c) { return biome.a > 0.0 ? mix(c, biome.rgb * dot(c, vec3(0.33)), biome.a) : c; }
@@ -257,6 +230,14 @@ vec4 inkWater() {
 #ifdef WATER_EDGE
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
     float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;
+    // and where a sheet of water ends in the air: there it drops to about half its height within a block. That line
+    // can be seen from every side, the one on the sea below it only from without
+    if (upward > 0.5 && max(abs(fall.x), abs(fall.y)) > 0.135 && far < 60.0) {
+        vec3 here = fract(seenPos + cameraPosition);
+        vec2 steep = abs(fall), rest = mix(here.xz, 1.0 - here.xz, step(0.0, fall)), last = max(here.yy - steep * rest, 0.0);
+        rest += 1.0 - step(max(0.80 * last, 0.135), steep);
+        shore = min(shore, min(rest.x, rest.y) + 0.04);
+    }
     if (shore < 0.5) {
         float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
         float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;
@@ -274,15 +255,59 @@ vec4 inkWater() {
     return vec4(color + grain(gl_FragCoord.xy), alpha);
 }
 
+#ifdef WATER
+// What fish tanks and glass pipes hold, and pools of other liquids
+vec4 otherLiquid(inout vec3 shine) {
+    vec4 pic = texture(gtexture, texcoord);
+    vec3 light = texture(lightmap, lmcoord).rgb, world = seenPos + cameraPosition;
+    float far = length(seenPos), time = frameTimeCounter;
+    bool tank = blockId >= ID_TANK_PIPE;
+    if (tank && pic.a < 0.6) return vec4(pic.rgb * tint.rgb * light, pic.a); // the glass
+    int look = blockId < ID_TANK ? 0 : (blockId - ID_TANK) / 16;
+    Liquid l = liquidOf(!tank ? blockId - ID_LIQUIDS : look == 2 ? LIQUID_VOID : LIQUID_WATER);
+    // the water of each habitat has a colour of its own
+    if (tank && look == 0) l.ink = mix(l.ink, biome.rgb * dot(l.ink, vec3(0.33)), 0.65 * smoothstep(0.10, 0.45, distance(biome.rgb / max(max(biome.r, biome.g), biome.b), vec3(0.28, 0.52, 1.0))));
+    vec4 hills = tank ? tankHills(world, time) : texture(paint, (place + downhill(time, 0.35)) / 22.0);
+    float soft = clamp(far * (tank ? 0.0025 : 0.0030), 0.012, 0.25);
+    vec4 color;
+    if (tank && look == 1) {
+        l = Liquid(vec3(0.62, 0.12, 0.05), vec3(1.0, 0.5, 0.1), vec3(1.0, 0.86, 0.42), 1.0, 1.0);
+        color = vec4(liveLava(pic.rgb, lavaFlow(place * 3.0, time), far, shine), 0.50); // see-through, or it would hide the fish
+        light = max(light, vec3(0.9));
+    } else {
+        color = liquidPaint(l, hills, soft, time);
+        if (tank) color.a = min(color.a * color.a * 0.76, 0.70); // clear enough to see the fish; there are two sides to look through
+        light = max(light, vec3(l.glow * 1.4));
+        shine = color.rgb * l.glow;
+    }
+#ifdef WATER_EDGE
+    if (upward > 0.5 && far < 110.0) {
+        float d = 1.0;
+        if (!tank) d = shoreAt() * 0.5; // (as wide as at the sea)
+        else if (blockId >= ID_TANK) {
+            ivec4 on = (ivec4(blockId - ID_TANK) >> ivec4(3, 1, 0, 2)) & 1; // joined in the west, east, north, south
+            d = tankEdge(fract(world.xz), vec4(1 - on));
+        }
+        liquidRim(color, l, d, 0.075, hills.w, 0.006 + far * 0.0012);
+    }
+#endif
+    shine *= color.a;
+    return vec4(color.rgb * light, color.a);
+}
+#endif
+
 void main() {
     vec4 color;
+    vec3 shine = vec3(0.0);
 #ifdef WATER
     if (blockId == ID_WATER) color = inkWater();
+    else if (blockId > ID_LIQUIDS) color = otherLiquid(shine);
     else
 #endif
     color = texture(gtexture, texcoord) * tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
-    outColor = vec4(gameFog(color.rgb, fogDistance(seenPos), seenPos) * color.a, color.a);
-    outGlow = vec4(0.0, 0.0, 0.0, color.a); // covers what glows behind it as much as it covers the rest
+    float dist = fogDistance(seenPos);
+    outColor = vec4(gameFog(color.rgb, dist, seenPos) * color.a, color.a);
+    outGlow = vec4(shine * gameFogFade(dist), color.a); // covers what glows behind it as much as it covers the rest
 #if TEST_VIEW > 0
     outNote = vec4(viewDist, blockId == ID_WATER ? KIND_WATER : KIND_GLASS, 0.0, 1.0);
 #endif

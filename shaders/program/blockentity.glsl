@@ -9,13 +9,12 @@
 #include "/lib/held.glsl"
 in vec3 mc_Entity;
 uniform mat4 gbufferModelViewInverse;
-#include "/lib/palette.glsl"
 #include "/lib/paper.glsl"
+in vec4 mc_midTexCoord;
+uniform sampler2D gtexture;
 
-flat out int fluid; // 1: water
-flat out vec3 ink;
-flat out vec3 accent;
-flat out vec3 lightest;
+flat out int fluid; // -1, or a LIQUID_...
+out vec4 brink; // on top of a liquid: at which sides the tank ends, west, east, north, south
 out vec2 place;
 out vec3 onDome;
 out vec2 texcoord;
@@ -39,18 +38,28 @@ void main() {
     viewDist = -view.z;
     // Water in tanks and pipes: only its colour gives it away, the game's 3f76e4 however shaded
     vec3 pure = tint.rgb / max(max(tint.r, tint.g), max(tint.b, 0.01));
-    fluid = distance(pure, vec3(0.276, 0.518, 1.0)) < 0.05 ? 1 : 0;
-    ink = accent = lightest = vec3(0.0);
-#ifdef WATER
-    if (fluid == 1) {
-        vec4 time = timeOfDay(sunAngle);
-        vec3 c0, c2, c3, other;
-        waterColors(time, c0, ink, c2, c3);
-        ink = mix(mix(ink, c2, 0.35), vec3(0.24, 0.66, 0.84), 0.40); // a tank is a lamp for its own colour, by night too
-        waterAccents(time, other, accent);
-        lightest = lightColor(time);
-    }
+    // (Ad Astra's liquids are the water's picture in a colour of their own, too)
+    fluid = distance(pure, vec3(0.276, 0.518, 1.0)) < 0.05 ? LIQUID_WATER : -1;
+    brink = vec4(0.0);
+    if (mc_Entity.x < -0.5) { // built like a block: nothing but liquids
+        if (distance(pure, vec3(1.0, 0.179, 0.188)) < 0.05) fluid = LIQUID_FUEL;
+        else if (distance(pure, vec3(0.424, 1.0, 0.980)) < 0.05) fluid = LIQUID_CRYO;
+        else if (distance(pure, vec3(0.571, 0.863, 1.0)) < 0.05 || distance(pure, vec3(0.908, 0.958, 1.0)) < 0.04) fluid = LIQUID_GAS;
+        else if (distance(pure, vec3(0.948, 1.0, 0.931)) < 0.04 && tint.g < 0.26) fluid = LIQUID_OIL;
+        else if (distance(pure, vec3(1.0)) < 0.02) { // those of Alex's Caves have pictures: ask the smallest copy
+            vec3 all = textureLod(gtexture, mc_midTexCoord.xy, 4.0).rgb;
+            if (distance(all, vec3(0.106, 0.761, 0.047)) < 0.12) fluid = LIQUID_ACID;
+            if (distance(all, vec3(0.408, 0.075, 0.596)) < 0.12) fluid = LIQUID_SODA;
+        }
+#ifdef WATER_EDGE
+        // Corners a hair in from the edge of a block lie at the wall of a tank; those between two blocks of a wide
+        // tank lie right on it
+        if (normal.y > 0.9) {
+            vec2 f = fract(world.xz), wall = step(abs(abs(f - 0.5) - 0.4336), vec2(0.012)), low = step(f, vec2(0.5));
+            brink = vec4(wall.x * low.x, wall.x * (1.0 - low.x), wall.y * low.y, wall.y * (1.0 - low.y));
+        }
 #endif
+    }
     // Models (chests) are shaded by the game's two lamps. What is built like a block (fluids) has its
     // shade in the colour already; Oculus marks such corners with a block number, -1 for "none"
     if (mc_Entity.x < -0.5) tint = vec4(tint.rgb * tint.a, 1.0);
@@ -68,19 +77,16 @@ void main() {
 #ifdef FSH
 #include "/lib/fog.glsl"
 #include "/lib/glow.glsl"
-#include "/lib/paint.glsl"
+#include "/lib/liquid.glsl"
 #include "/lib/palette.glsl"
 #include "/lib/lava.glsl"
-#include "/lib/dome.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 uniform vec4 entityColor;
 uniform float alphaTestRef;
 
 flat in int fluid;
-flat in vec3 ink;
-flat in vec3 accent;
-flat in vec3 lightest;
+in vec4 brink;
 in vec2 place;
 in vec3 onDome;
 in vec2 texcoord;
@@ -104,30 +110,31 @@ void main() {
     color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
     float glow = selfLit(lmcoord.x, pure), dist = fogDistance(seenPos);
     vec3 shine = color.rgb * glow;
-#ifdef WATER
-    if (fluid == 1) { // the same paint as the sea, in small
-        // Every place in the room has its place on the dome, so strokes run on round every edge and corner,
-        // top, sides and the far side seen through the glass, and never lie squashed on one of them
-        float time = frameTimeCounter;
-        vec3 at = onDome * 1.7 + vec3(sin(onDome.y * 2.1 + time * 0.9) * 0.10, time * 0.24, sin(onDome.x * 1.8 - time * 0.8) * 0.10);
-        vec4 hills = domeAt(vec3(cos(at.x), cos(at.y + 1.0), 1.55 + cos(at.z + 2.0)));
-        float soft = clamp(viewDist * 0.0025, 0.012, 0.20);
-        Strokes big = strokesOf(hills, strokeLevel(time * 1.2, vec4(0.0, 2.0, 4.0, 1.0)), soft), small = strokesOf(hills.wzxy, vec4(0.74, 0.70, 0.78, 0.80), soft);
-        float thick = thickness(big, small, 1.1 * float(WATER_WASH) * 0.01, 0.9);
-        color.rgb = glazeFast(mix(ink, accent, big.wet.y * 0.45), thick);
-        float lift = smoothstep(0.88 - soft, 0.88 + soft, hills.z);
-        color = vec4(mix(color.rgb, lightest, lift * 0.55), clamp(0.66 + 0.20 * thick, 0.0, 0.94));
-    }
-#endif
+    bool molten = false;
 #ifdef LAVA
-    if (lmcoord.x > 0.955 && pure.r > 0.6 && pure.b < pure.r * 0.45 && color.a > 0.9 && fluid == 0) {
+    molten = lmcoord.x > 0.955 && pure.r > 0.6 && pure.b < pure.r * 0.45 && color.a > 0.9 && fluid < 0;
+    if (molten) {
         color.rgb = liveLava(pure, place, length(seenPos), shine);
         glow = 1.0;
         color.rgb = mix(color.rgb, vec3(1.0, 0.55, 0.14), 0.25) * mix(1.0, shade, 0.35); // small and under glass: keep it bright
     }
 #endif
+#ifdef WATER
+    if (fluid >= 0 || molten) {
+        Liquid l = Liquid(vec3(0.62, 0.12, 0.05), vec3(1.0, 0.5, 0.1), vec3(1.0, 0.86, 0.42), 1.0, 1.0);
+        vec4 hills = tankHills(onDome, frameTimeCounter);
+        float soft = clamp(viewDist * 0.0025, 0.012, 0.20);
+        if (!molten) { // the same paint as the sea, in small
+            l = liquidOf(fluid);
+            color = liquidPaint(l, hills, soft, frameTimeCounter);
+            glow = l.glow;
+            shine = color.rgb * glow;
+        }
+        if (brink.x + brink.y + brink.z + brink.w > 0.0) liquidRim(color, l, tankEdge(fract(onDome.xz), brink), 0.075, hills.w, 0.006 + viewDist * 0.0012);
+    }
+#endif
     outGlow = vec4(shine * gameFogFade(dist) * color.a, color.a);
-    color.rgb *= texture(lightmap, lmcoord).rgb;
+    color.rgb *= max(texture(lightmap, lmcoord).rgb, vec3(fluid >= 0 ? glow * 1.4 : 0.0)); // acid is lit from within
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
     outNote = vec4(glow, KIND_BLOCK, dot(color.rgb, vec3(0.33)), 1.0);

@@ -52,7 +52,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'BLOCK_DEPTH': 0, 'BLOCK_SOFT': 0, 'INK_EDGES': 0, 'MIST': 0}, {'BLOCK_DEPTH': 0}, {'BLOCK_SOFT': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H
@@ -63,22 +63,22 @@ def main():
     fb = {k: ctx.framebuffer([tex[i] for i in k], dep) for k in ((0, 1, 3), (0, 3, 2), (0, 3), (0, 1, 2, 3))}
     fb[0, 1, 2, 3].use(); ctx.clear(0, 0, 0, 0, depth=1.0); ctx.enable(moderngl.DEPTH_TEST); ctx.depth_func = '<='
     D1 = []
-    def square(p, i, z, block=0, plain=False, to=(0, 1, 3), alpha=1.):
+    def square(p, i, z, block=0, plain=False, to=(0, 1, 3), alpha=1., lm=240., n=(0, 1, 0)):
         # i: place in the row, 0 to 7
         hw = z / f * asp; x0, x1 = (-1 + i / 4) * hw, (-1 + (i + 1) / 4) * hw; h = z / f
         q = np.array([[x0,-h,-z],[x1,-h,-z],[x0,h,-z],[x1,h,-z]], 'f4')
-        d = {'A_pos': q, 'A_col': np.tile([1, 1, 1, alpha], (4, 1)), 'A_uv': np.full((4, 2), .5), 'A_lm': np.full((4, 2), 240.), 'A_n': np.tile([0, 1, 0], (4, 1)), 'mc_Entity': np.tile([block, 0, 0], (4, 1))}
+        d = {'A_pos': q, 'A_col': np.tile([1, 1, 1, alpha], (4, 1)), 'A_uv': np.full((4, 2), .5), 'A_lm': np.full((4, 2), lm), 'A_n': np.tile(n, (4, 1)), 'mc_Entity': np.tile([block, 0, 0], (4, 1))}
         put(p, sunAngle=.25, U_mv=m(I), U_p=m(P), gbufferModelViewInverse=m(I), fogStart=900., fogEnd=1000., fogShape=1, fogColor=(0, 0, 0), viewWidth=W, viewHeight=H, gbufferProjection=m(P), gbufferProjectionInverse=m(np.linalg.inv(P)), depthtex1=1, gtexture=0, flw_diffuseTex=0, lightmap=0)
         content = [(ctx.buffer(v.astype('f4').tobytes()), f'{v.shape[1]}f', k) for k, v in d.items() if k in p]
         white.use(0); D1 and D1[0].use(1); fb[to].use(); ctx.vertex_array(p, content).render(moderngl.TRIANGLE_STRIP)
     T = {k: program(ctx, 'overworld', v, {'TEST_VIEW': 1}) for k, v in dict(solid='gbuffers_terrain_solid', water='gbuffers_water', eyes='gbuffers_spidereyes', tank='gbuffers_block', create='clrwl_gbuffers', mob='gbuffers_entities').items()}
     square(T['solid'], 0, 40); square(T['solid'], 1, 40, 10010)         # block, glowing block
-    square(T['solid'], 2, 40, 10010); square(T['mob'], 2, 38)       # mob in front of a glowing block
-    square(T['mob'], 3, 40); put(T['eyes'], alphaTestRef=0.0001); ctx.enable(moderngl.BLEND); ctx.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+    square(T['solid'], 2, 40, 10010); square(T['mob'], 2, 38, lm=200.)       # mob in front of a glowing block
+    square(T['mob'], 3, 40, lm=200.); put(T['eyes'], alphaTestRef=0.0001); ctx.enable(moderngl.BLEND); ctx.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
     square(T['eyes'], 3, 40, to=(0, 3)); ctx.disable(moderngl.BLEND)               # eyes on a mob
     square(T['create'], 4, 300)                                         # Create, far away
     d1 = dep.read(); dep1 = ctx.depth_texture((W, H), d1); dep1.compare_func = ''; D1.append(dep1)
-    square(T['water'], 5, 40, 10001, to=(0, 3, 2))                         # water over nothing
+    square(T['water'], 5, 40, 10001, to=(0, 3, 2), n=(0, .9, .43))                         # water over nothing
     square(T['water'], 6, 40, 5, to=(0, 3, 2))                             # glass over nothing
     pick = program(ctx, 'overworld', 'composite'); small = ctx.texture((W // 4, H // 4), 4, dtype='f2'); fs = ctx.framebuffer([small]); fs.use(); ctx.disable(moderngl.DEPTH_TEST | moderngl.BLEND)
     for i, (k, t) in enumerate(dict(colortex4=tex[1], colortex6=tex[3], depthtex1=dep1).items()): t.use(i); put(pick, **{k: i})
