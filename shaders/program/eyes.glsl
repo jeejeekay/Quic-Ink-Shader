@@ -48,6 +48,7 @@ void main() {
         outColor = vec4(gameFog(color.rgb, dist, seenPos) * color.a, color.a);
         glow *= color.a;
     } else {
+        color.rgb *= color.a; // light is added, as much as the layer says: pulsing glows (Hullbreaker) fade by alpha alone
         outColor = vec4(color.rgb * gameFogFade(dist), 0.0);
     }
     outGlow = vec4(color.rgb * glow * gameFogFade(dist) * 0.8, alphaTestRef > 0.05 ? color.a : 0.0);
