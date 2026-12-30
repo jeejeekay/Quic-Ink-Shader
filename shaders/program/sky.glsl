@@ -20,6 +20,7 @@ void main() {
     } else {
         gl_Position = ftransform();
         star = floor(gl_Vertex.xyz * 0.5); // about the same for all corners of a star
+        ray = mat3(gbufferModelViewInverse) * (gl_ModelViewMatrix * gl_Vertex).xyz;
     }
 }
 #endif
@@ -32,6 +33,10 @@ uniform float rainStrength;
 uniform float blindness;
 uniform float darknessFactor;
 uniform float frameTimeCounter;
+uniform vec3 cameraPosition;
+#ifdef CLOUDS
+#include "/lib/clouds.glsl"
+#endif
 in vec3 ray;
 in vec4 tint;
 in vec3 star;
@@ -40,7 +45,11 @@ in vec3 star;
 layout(location = 0) out vec4 outColor;
 
 vec3 paintedSky(vec3 dir) {
+    #ifdef CLOUDS
+    const float wet = float(SKY_WASH) * 0.006; // calmer behind clouds
+#else
     const float wet = float(SKY_WASH) * 0.01;
+#endif
     float time = frameTimeCounter;
     vec4 t = timeOfDay(sunAngle);
     vec3 sun = sunAt(sunAngle), c0, c1, c2, c3, accentA, accentB;
@@ -61,6 +70,7 @@ vec3 paintedSky(vec3 dir) {
     float thick = 1.0 + (thickness(big, small, 0.42 + 0.30 * low + 0.15 * t.w, 0.6) - 1.0 + edge * 0.30) * wet * haze;
     ink = glaze(ink, thick);
     // the sky catches fire round a low sun
+    if (dir.y < 0.0) return skyTone(dir, sunAngle, rainStrength);
     float near_ = max(dot(dir, normalize(sun + vec3(0.0, 0.02, 0.0))), 0.0);
     ink = mix(ink, c0, low * (pow(near_, 14.0) * 0.45 + pow(near_, 90.0) * 0.4));
     return mix(ink, skyTone(dir, sunAngle, rainStrength), rainStrength * 0.8);
@@ -68,13 +78,24 @@ vec3 paintedSky(vec3 dir) {
 
 void main() {
     if (renderStage == MC_RENDER_STAGE_SKY) {
-        vec3 color = paintedSky(normalize(ray));
+        vec3 dir = normalize(ray), color = paintedSky(dir);
+#ifdef CLOUDS
+        // from below. Above them, final draws them, over the sea
+        if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR) {
+            vec4 cloud = cloudsAlong(dir, 1.0e6);
+            color = color * (1.0 - cloud.a) + cloud.rgb;
+        }
+#endif
         outColor = vec4(color * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor) + grain(gl_FragCoord.xy), 1.0);
     } else if (renderStage == MC_RENDER_STAGE_STARS) {
         // splashes of white from the brush, each with a tint and a slow twinkle of its own
         float own = fract(sin(dot(star, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         vec3 color = own < 0.33 ? vec3(1.0, 0.86, 0.72) : own < 0.66 ? vec3(0.76, 0.90, 1.0) : vec3(0.95, 0.80, 1.0);
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
+#ifdef CLOUDS
+        vec3 dir = normalize(ray);
+        if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR) outColor *= smoothstep(0.02, -0.03, cloudAt(cameraPosition.xz + dir.xz * (CLOUD_FLOOR + 8.0 - cameraPosition.y) / dir.y));
+#endif
     } else if (renderStage == MC_RENDER_STAGE_SUNSET || renderStage == MC_RENDER_STAGE_VOID) {
         discard; // painted already
     } else outColor = tint; // what other mods draw

@@ -37,6 +37,14 @@ void skyAccents(vec4 t, out vec3 a, out vec3 b) {
     b = TIMES(0x5f93dc, 0x9a3f84, 0x7a35e0, 0x43307e);
 }
 
+// clouds, from their shade to where the light falls
+void cloudColors(vec4 t, out vec3 c0, out vec3 c1, out vec3 c2, out vec3 c3) {
+    c0 = TIMES(0x86a4d4, 0x74407e, 0x5a35ac, 0x14214e);
+    c1 = TIMES(0xb4cdea, 0xc9566e, 0xa957d2, 0x25407a);
+    c2 = TIMES(0xeaf0ee, 0xf79a62, 0xff8fbc, 0x46699e);
+    c3 = TIMES(0xfffcf2, 0xffe3a4, 0xffdcc6, 0x8db4cc);
+}
+
 vec3 ramp4(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
     t = clamp(t, 0.0, 1.0) * 3.0;
     return t < 1.0 ? mix(a, b, t) : t < 2.0 ? mix(b, c, t - 1.0) : mix(c, d, t - 2.0);
@@ -53,5 +61,7 @@ vec3 skyTone(vec3 dir, float angle, float rain) {
     vec3 c0, c1, c2, c3;
     skyColors(t, c0, c1, c2, c3);
     vec3 c = ramp4(c0, c1, c2, c3, skyHeight(dir, t, sunAt(angle)));
+    // from high up: the sea, far down in the haze
+    if (dir.y < -0.10) c = mix(c, TIMES(0x5fb4c8, 0x8a7a9c, 0x8f78cc, 0x25557a), smoothstep(-0.10, -0.55, dir.y) * 0.9);
     return mix(c, dot(c, vec3(0.30, 0.40, 0.24)) * vec3(0.80, 0.88, 0.94), rain * 0.75);
 }

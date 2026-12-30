@@ -14,6 +14,10 @@
 // ---- Sky
 #define SKY // The painted sky, with its sun and moon. Only in the overworld
 #define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
+#define CLOUDS // Painted clouds with real depth. Need the painted sky
+#define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]
+#define CLOUD_HEIGHT 200 // [120 140 160 180 200 220 240 260 280 300 320]
+#define CLOUD_STEPS 10 // [6 8 10 12 16 24]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 
 // ---- Glow

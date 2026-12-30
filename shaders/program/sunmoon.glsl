@@ -3,12 +3,15 @@
 #include "/lib/palette.glsl"
 
 #ifdef VSH
+uniform mat4 gbufferModelViewInverse;
+out vec3 ray;
 out vec2 texcoord;
 out vec4 tint;
 void main() {
     gl_Position = ftransform();
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;
+    ray = mat3(gbufferModelViewInverse) * (gl_ModelViewMatrix * gl_Vertex).xyz;
 }
 #endif
 
@@ -19,6 +22,12 @@ uniform int renderStage;
 uniform int moonPhase;
 uniform float sunAngle;
 uniform float frameTimeCounter;
+uniform float rainStrength;
+uniform vec3 cameraPosition;
+#ifdef CLOUDS
+#include "/lib/clouds.glsl"
+#endif
+in vec3 ray;
 in vec2 texcoord;
 in vec4 tint;
 
@@ -72,5 +81,9 @@ void main() {
         over(c, glaze(mix(heart, skin, inner * 0.85), 1.0 + disc.y * 1.1), disc.x);
     }
     outColor = vec4(c.rgb, c.a * tint.a);
+#ifdef CLOUDS
+    vec3 dir = normalize(ray);
+    if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR && c.a > 0.01) outColor.a *= 1.0 - cloudsAlong(dir, 1.0e6).a;
+#endif
 }
 #endif

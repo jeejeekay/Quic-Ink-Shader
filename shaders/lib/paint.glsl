@@ -40,12 +40,13 @@ float thickness(Strokes big, Strokes small, float amount, float fine) {
 vec3 glaze(vec3 color, float thick) { return pow(clamp(color, 0.004, 1.0), vec3(thick)); }
 
 // A few shades with crisp, wandering borders instead of an even fade
-float washes(float v, float count, out float edge) {
+float washesSoft(float v, float count, float w, out float edge) { // w: how soft the borders are
     float x = clamp(v, 0.0, 1.0) * (count - 1.0), i = min(floor(x), count - 2.0), f = x - i;
-    float w = clamp(fwidth(x) * 0.8, 0.02, 0.5);
     edge = smoothstep(0.5 - w, 0.5 + w, f) * exp(-max(f - 0.5, 0.0) * 9.0);
     return (i + mix(f, smoothstep(0.5 - w, 0.5 + w, f), 0.72)) / (count - 1.0);
 }
+
+float washes(float v, float count, out float edge) { return washesSoft(v, count, clamp(fwidth(v) * (count - 1.0) * 0.8, 0.02, 0.5), edge); }
 
 // far too faint to see, but it keeps dark fades from showing steps
 float grain(vec2 pixel) { return (fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
