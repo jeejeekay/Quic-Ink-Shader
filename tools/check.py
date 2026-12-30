@@ -43,7 +43,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'BLOCK_RELIEF': 0, 'BLOCK_WASH': 0, 'MIST': 0}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'BLOCK_DEPTH': 0, 'BLOCK_CALM': 0, 'INK_EDGES': 0, 'MIST': 0}, {'BLOCK_DEPTH': 0}, {'BLOCK_CALM': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H

@@ -13,7 +13,7 @@ out vec3 seenPos;
 flat out int blockId;
 out float life;
 out vec2 place;
-#if BLOCK_RELIEF > 0
+#if BLOCK_DEPTH > 0 || BLOCK_CALM > 0
 in vec4 mc_midTexCoord;
 flat out vec4 sprite; // middle and half the size of the block's picture
 #endif
@@ -27,7 +27,7 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * blockLight(gl_Normal, gl_Color.a, lmcoord.y), 1.0); // alpha: the shade (separateAo)
-#if BLOCK_RELIEF > 0
+#if BLOCK_DEPTH > 0 || BLOCK_CALM > 0
     sprite = vec4(mc_midTexCoord.xy, abs(texcoord - mc_midTexCoord.xy) * 0.98);
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
@@ -50,7 +50,7 @@ void main() {
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 #include "/lib/blocks.glsl"
-#if BLOCK_RELIEF > 0
+#if BLOCK_DEPTH > 0 || BLOCK_CALM > 0
 flat in vec4 sprite;
 #endif
 
@@ -62,6 +62,12 @@ flat in int blockId;
 in float life;
 in vec2 place;
 
+#ifdef CUTOUT
+#define KIND_HERE KIND_THIN
+#else
+#define KIND_HERE KIND_BLOCK
+#endif
+
 /* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNote;
@@ -72,16 +78,14 @@ void main() {
 #ifdef CUTOUT
     if (pic.a < 0.1) discard;
 #endif
-    vec4 color = pic * tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
-#if BLOCK_RELIEF > 0
-    float relief = blockRelief(pic.rgb, texcoord, sprite, seenPos, length(seenPos));
+    vec4 color = pic;
+#if BLOCK_CALM > 0
+    color.rgb = blockCalm(color.rgb, sprite.xy);
 #endif
-#if BLOCK_WASH > 0
-    if (blockId != ID_LAVA) color.rgb = blockWash(color.rgb, place);
+#if BLOCK_DEPTH > 0
+    color.rgb *= blockDepth(texcoord, sprite, seenPos, length(seenPos));
 #endif
-#if BLOCK_RELIEF > 0
-    color.rgb *= relief;
-#endif
+    color *= tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
     float dist = fogDistance(seenPos);
     float glow = 0.0;
     vec3 shine = vec3(0.0);
@@ -101,7 +105,7 @@ void main() {
     }
 #endif
     outColor = vec4(gameFog(color.rgb, dist, seenPos), color.a);
-    outNote = vec4(glow, KIND_BLOCK, dot(outColor.rgb, vec3(0.33)), 1.0);
+    outNote = vec4(glow, KIND_HERE, dot(outColor.rgb, vec3(0.33)), 1.0);
     outGlow = vec4(glow > 0.0 ? shine * gameFogFade(dist) : vec3(0.0), 1.0);
 }
 #endif

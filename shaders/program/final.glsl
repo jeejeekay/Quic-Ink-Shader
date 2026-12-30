@@ -61,10 +61,44 @@ vec3 dive(vec3 color) {
 uniform sampler2D colortex8;
 #endif
 
-#if TEST_VIEW > 0
+#if INK_EDGES > 0
+#define NOTES
 uniform sampler2D colortex4;
-uniform sampler2D colortex5;
 uniform sampler2D depthtex1; // without see-through blocks
+uniform float viewWidth;
+uniform float viewHeight;
+// Soft ink along the edges of things. One over the distance changes evenly across any flat side, so where the
+// middle of three pixels stands out from the other two, there is an edge: of a thing against what lies behind it, or
+// between two sides. Only the nearer pixel gets ink. Broken up by the paint map, which lies still in the world
+vec3 ink(vec3 color) {
+    float d = texture(depthtex1, uv).r;
+    if (d >= 1.0) return color;
+    float scale = gbufferProjection[3][2], shift = gbufferProjection[2][2], w = (d * 2.0 - 1.0 + shift) / scale; // one over the distance
+    if (w > 1.1 || w < 0.0125) return color; // the hand; far off
+    float wide = max(viewHeight / 1080.0 * 1.9, 1.0) * mix(0.75, 1.0, smoothstep(0.02, 0.08, w)); // in pixels: the same on every screen, thinner far off
+    vec2 px = vec2(wide / viewWidth, 0.0), py = vec2(0.0, wide / viewHeight);
+    if (min(uv.x, 1.0 - uv.x) < px.x || min(uv.y, 1.0 - uv.y) < py.y) return color; // nothing to compare with
+    vec4 near4 = vec4(texture(depthtex1, uv - px).r, texture(depthtex1, uv + px).r, texture(depthtex1, uv - py).r, texture(depthtex1, uv + py).r);
+    near4 = max((near4 * 2.0 - 1.0 + shift) / scale, 0.0);
+    float out_ = max(2.0 * w - near4.x - near4.y, 2.0 * w - near4.z - near4.w) / w;
+    float line = smoothstep(0.0032, 0.0130, out_);
+    if (line <= 0.0) return color; // nearly all of the picture
+    float kind = texture(colortex4, uv).g;
+    if (abs(kind - KIND_THIN) < 0.05 || texture(depthtex0, uv).r < d) return color; // leaves; under water
+    vec4 p = gbufferProjectionInverse * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
+    vec3 world = (gbufferModelViewInverse * vec4(p.xyz / p.w, 1.0)).xyz + cameraPosition;
+    float broken = 0.45 + 0.75 * smoothstep(0.25, 0.75, texture(paint, paperAt(world) / 19.0).x);
+    line *= min(broken, 1.0) * float(INK_EDGES) * 0.01 * 1.15 * (1.0 - smoothstep(0.02857, 0.0125, w));
+    return mix(color, color * color * vec3(0.55, 0.48, 0.66), min(line, 1.0));
+}
+#endif
+
+#if TEST_VIEW > 0
+#ifndef NOTES
+uniform sampler2D colortex4;
+uniform sampler2D depthtex1; // without see-through blocks
+#endif
+uniform sampler2D colortex5;
 
 float distanceAt(float depth) {
     vec4 p = gbufferProjectionInverse * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
@@ -74,6 +108,9 @@ float distanceAt(float depth) {
 
 void main() {
     vec3 color = texture(colortex0, uv).rgb;
+#if INK_EDGES > 0
+    color = ink(color);
+#endif
 #ifdef WATER
     if (isEyeInWater == 1) color = dive(color);
 #endif

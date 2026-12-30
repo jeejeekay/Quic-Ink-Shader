@@ -24,6 +24,7 @@ const bool colortex8Clear = false;
 
 #define KIND_NONE 0.0
 #define KIND_BLOCK 0.5
+#define KIND_THIN 0.6 // blocks with holes: leaves, plants, bars. No ink on them
 #define KIND_CREATE 1.0
 #define KIND_WATER 1.0
 #define KIND_GLASS 2.0

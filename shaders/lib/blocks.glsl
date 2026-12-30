@@ -1,5 +1,7 @@
-// How blocks look less flat. Three things, each cheap: coloured light (per corner), relief (one more look at the
-// block's picture, close by only) and washes of paint over the land (one look).
+// How blocks look less flat (Jake's choice from five mock-ups: calm with soft ink edges). Soft coloured light per
+// corner, pictures calmed toward the colour of their block, and a little depth from their brightness. The ink is
+// in program/final.glsl. Tried and dropped: more contrast, a relief from one neighbouring pixel (it looked like
+// the picture lying over itself, shifted), washes over the land.
 
 #ifdef VSH
 #include "/lib/palette.glsl"
@@ -14,20 +16,18 @@ vec3 blockLight(vec3 normal, float shade, float sky) {
     lamp.x = -lamp.x;
 #endif
     vec4 t = timeOfDay(sunAngle);
-    lamp = lamp.y < -0.05 ? -lamp : lamp; // the moon
-    lamp = normalize(lamp + vec3(0.0, 0.0, 0.35)); // a little from the south, so that north and south differ
-    float lit = side == 1.0 && n.y < 0.9 ? 0.7 : max(smoothstep(-0.20, 0.75, dot(normal, lamp)), normal.y > 0.9 ? 0.45 : 0.0); // plants: from all round
+    lamp = normalize((lamp.y < -0.05 ? -lamp : lamp) + vec3(0.0, 0.0, 0.5)); // or the moon; a little from the south, so that north and south differ
+    float lit = side == 1.0 && n.y < 0.9 ? 0.7 : max(smoothstep(-0.35, 0.75, dot(normal, lamp)), normal.y > 0.9 ? 0.6 : 0.0); // plants: from all round
     float open = smoothstep(0.70, 0.97, sky) * (1.0 - 0.75 * rainStrength);
-    vec3 sun = TIMES(0xfff3dc, 0xffb070, 0xffb0ac, 0xb4c4ff) * 1.24, air = TIMES(0xb4c6f4, 0xa98ad6, 0xa892e8, 0x8496e0) * 1.12;
+    vec3 sun = TIMES(0xfff6e4, 0xffc490, 0xffc4bc, 0xc4d0ff) * 1.08, air = TIMES(0xc6d2f0, 0xb49ad6, 0xb6a4e8, 0x94a4e0) * 1.10;
 #if defined WORLD_MARS
-    sun = vec3(1.16, 1.05, 0.92); air = vec3(0.98, 0.80, 0.80);
+    sun = vec3(1.08, 1.00, 0.90); air = vec3(1.00, 0.88, 0.88);
 #elif defined WORLD_VENUS || defined WORLD_MERCURY
-    sun = vec3(1.18, 1.03, 0.84); air = vec3(0.98, 0.76, 0.72);
+    sun = vec3(1.08, 0.98, 0.86); air = vec3(1.00, 0.85, 0.82);
 #endif
-    side = mix(side, 0.54 + 0.56 * lit, 0.60 * open * (1.0 - step(0.9, normal.y)));
-    // corners: the paint lies thicker there, and it is blue rather than black
-    vec3 deep = pow(vec3(max(corner, 0.05)), mix(vec3(1.10, 1.22, 1.28), vec3(1.42, 1.30, 0.98), smoothstep(0.2, 0.8, sky)));
-    return side * deep * mix(vec3(1.0), mix(air, sun, lit), 0.78 * open);
+    side = mix(mix(side, 1.0, 0.30), 0.74 + 0.28 * lit, 0.6 * open * (1.0 - step(0.9, normal.y)));
+    // corners: a blue wash rather than black
+    return side * mix(vec3(0.62, 0.62, 0.80), vec3(1.0), corner) * mix(vec3(1.0), mix(air, sun, lit), 0.75 * open);
 #else
     return vec3(shade);
 #endif
@@ -35,31 +35,29 @@ vec3 blockLight(vec3 normal, float shade, float sky) {
 #endif
 
 #ifdef FSH
-// The land in soft washes of its own colour, warmer here and cooler there, so that it doesn't look tiled
-#if BLOCK_WASH > 0
-vec3 blockWash(vec3 color, vec2 place) {
-    const float much = float(BLOCK_WASH) * 0.01;
-    vec4 h = texture(paint, place / 47.0);
-    float x = h.x - 0.56, stroke = smoothstep(-0.012, 0.012, x), rim = stroke * max(1.0 - x / 0.05, 0.0);
-    color *= 1.0 + much * (0.06 - 0.11 * stroke - 0.07 * rim + (h.z - 0.5) * 0.14);
-    return color * mix(vec3(1.0), mix(vec3(1.08, 1.01, 0.92), vec3(0.91, 1.00, 1.09), smoothstep(0.30, 0.70, h.y)), much);
+// The pixels of the picture, calmed toward the colour of the whole block: its smallest copy (needs the game's
+// mipmaps at 4). Pictures with holes have no fair average and stay as they are
+#if BLOCK_CALM > 0
+vec3 blockCalm(vec3 pic, vec2 middle) {
+    vec4 all = textureLod(gtexture, middle, 4.0);
+    return mix(pic, all.rgb, float(BLOCK_CALM) * 0.01 * smoothstep(0.90, 0.99, all.a));
 }
 #endif
-#if BLOCK_RELIEF > 0
-// Every pixel of a block's picture that is brighter than its neighbour toward the light stands out a little
-float blockRelief(vec3 pic, vec2 uv, vec4 sprite, vec3 pos, float away) {
+#if BLOCK_DEPTH > 0
+// Depth as from a normal map made of the picture's brightness: bright is high. Only the slope toward the light
+// counts, so two looks do, one on each side, at the copy of half the size: soft bumps, not one per pixel
+float blockDepth(vec2 uv, vec4 sprite, vec3 pos, float away) {
     vec3 px = dFdx(pos), py = dFdy(pos);
     vec2 ux = dFdx(uv), uy = dFdy(uv);
     float area = ux.x * uy.y - uy.x * ux.y;
-    if (away > 28.0 || abs(area) < 1.0e-14) return 1.0;
+    if (away > 24.0 || abs(area) < 1.0e-14) return 1.0;
     vec3 lamp = sunAt(sunAngle);
-    lamp = normalize((lamp.y < -0.05 ? -lamp : lamp) + vec3(0.25, 0.55, 0.45)); // always from above, or dawn would dig trenches
+    lamp = normalize((lamp.y < -0.05 ? -lamp : lamp) + vec3(0.25, 0.55, 0.45)); // always from above
     vec2 to = vec2(dot(px * uy.y - py * ux.y, lamp), dot(py * ux.x - px * uy.x, lamp)) * sign(area);
-    to /= max(max(abs(to.x), abs(to.y)), 1.0e-9); // toward the light on the picture
-    vec2 near_ = clamp(uv + to / vec2(textureSize(gtexture, 0)), sprite.xy - sprite.zw, sprite.xy + sprite.zw);
-    const vec3 eye = vec3(0.30, 0.55, 0.15);
-    float rise = dot(pic, eye) - dot(textureLod(gtexture, near_, 0.0).rgb, eye);
-    return 1.0 + clamp(rise * 1.5, -0.22, 0.26) * float(BLOCK_RELIEF) * 0.01 * (1.0 - smoothstep(14.0, 28.0, away));
+    to *= 1.5 / max(length(to), 1.0e-9) / vec2(textureSize(gtexture, 0));
+    vec2 low = sprite.xy - sprite.zw, high = sprite.xy + sprite.zw;
+    float slope = dot(textureLod(gtexture, clamp(uv - to, low, high), 1.0).rgb - textureLod(gtexture, clamp(uv + to, low, high), 1.0).rgb, vec3(0.30, 0.55, 0.15));
+    return 1.0 + clamp(slope * 0.9, -0.14, 0.14) * float(BLOCK_DEPTH) * 0.01 * (1.0 - smoothstep(12.0, 24.0, away));
 }
 #endif
 #endif
