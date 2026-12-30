@@ -8,7 +8,6 @@
 #define WATER_COVER 100 // [0 25 50 75 100 125 150 175 200]
 #define SURFACE_BELOW 40 // [0 10 20 30 40 50 60 70 80 90 100]
 #define WATER_EDGE // A pale, soft line where water meets blocks or ends in the air, and round the top of it in tanks
-#define FLOW_LOOK 4 // [1 2 3 4]
 #define WATER_WASH 100 // [0 25 50 75 100 125 150 200]
 #define WATER_SHINE 100 // [0 25 50 75 100 125 150]
 #define WATER_BIOME 0 // [0 10 20 25 30 40 50 60 70 80 90 100]
