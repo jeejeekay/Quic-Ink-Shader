@@ -225,9 +225,9 @@ vec4 inkWater() {
         path = max(backDist - viewDist, 0.0) * far / viewDist;
         down = path * -dir.y;
         vec4 note = texture(colortex4, uv);
-        creature = !sameSpot(note.b, backDist);
+        creature = note.g < 0.25;
         // as bright as the block would be by day, or the turquoise would go out at night
-        floorLight = creature ? 0.0 : note.a / max(dot(light, vec3(0.33)), 0.2);
+        floorLight = creature ? 0.0 : note.b / max(dot(light, vec3(0.33)), 0.2);
     }
     // the side of a waterfall or a tank is thin, whatever is behind it: often enough only the void
     if (upward < 0.5) { path = min(path, 6.0); down = 0.0; }

@@ -130,6 +130,6 @@ void main() {
     color.rgb *= texture(lightmap, lmcoord).rgb;
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
-    outNote = vec4(glow, KIND_BLOCK, viewDist, dot(color.rgb, vec3(0.33)));
+    outNote = vec4(glow, KIND_BLOCK, dot(color.rgb, vec3(0.33)), 1.0);
 }
 #endif

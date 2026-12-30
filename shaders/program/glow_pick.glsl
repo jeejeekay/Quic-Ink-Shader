@@ -10,7 +10,6 @@ void main() {
 #endif
 
 #ifdef FSH
-uniform sampler2D colortex4;
 uniform sampler2D colortex6;
 uniform sampler2D depthtex1;
 uniform mat4 gbufferProjectionInverse;
@@ -21,23 +20,21 @@ in vec2 uv;
 /* RENDERTARGETS: 7 */
 layout(location = 0) out vec4 outLight;
 
-// four pixels at once: their light, if the thing in sight there is what wrote the note
-vec3 lightAt(vec2 at, vec2 pixel) {
+// four pixels at once. Whatever stands in front has covered the light behind it already
+vec3 lightAt(vec2 at) {
     vec3 light = texture(colortex6, at).rgb;
-    if (max(light.r, max(light.g, light.b)) < 0.004) return vec3(0.0); // almost all of the picture
-    vec2 spot = at + pixel * 0.5;
-    vec4 p = gbufferProjectionInverse * vec4(vec3(spot, texture(depthtex1, spot).r) * 2.0 - 1.0, 1.0);
-    float dist = -p.z / p.w;
-    if (!sameSpot(texture(colortex4, spot).b, dist)) return vec3(0.0); // a mob stands in front
 #ifdef WATER
-    if (isEyeInWater == 1) light *= 1.0 - smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), dist);
+    if (isEyeInWater == 1) { // gone with the distance
+        vec4 p = gbufferProjectionInverse * vec4(vec3(at, texture(depthtex1, at).r) * 2.0 - 1.0, 1.0);
+        light *= 1.0 - smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), -p.z / p.w);
+    }
 #endif
     return light;
 }
 
 void main() {
     vec2 pixel = 1.0 / vec2(viewWidth, viewHeight);
-    outLight = vec4(0.25 * (lightAt(uv + pixel * vec2(-1.0, -1.0), pixel) + lightAt(uv + pixel * vec2(1.0, -1.0), pixel)
-        + lightAt(uv + pixel * vec2(-1.0, 1.0), pixel) + lightAt(uv + pixel, pixel)), 1.0);
+    outLight = vec4(0.25 * (lightAt(uv + pixel * vec2(-1.0, -1.0)) + lightAt(uv + pixel * vec2(1.0, -1.0))
+        + lightAt(uv + pixel * vec2(-1.0, 1.0)) + lightAt(uv + pixel)), 1.0);
 }
 #endif

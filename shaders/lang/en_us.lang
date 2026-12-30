@@ -1,5 +1,6 @@
 screen.WATER_SCREEN=Water
 screen.GLOW_SCREEN=Glow
+screen.BLOCK_SCREEN=Blocks
 screen.SKY_SCREEN=Sky
 
 option.SKY=Painted sky
@@ -15,6 +16,18 @@ option.CLOUD_AMOUNT=Clouds
 option.CLOUD_AMOUNT.comment=How much of the sky they cover. Rain always brings more.
 suffix.CLOUD_AMOUNT= %
 suffix.SUN_SIZE= %
+
+option.MIST=Mist
+option.MIST.comment=Low banks of mist over water and in hollows. Thick at dawn and in rain, thin at dusk and by night, none by day.
+suffix.MIST= %
+option.BLOCK_LIGHT=Coloured light
+option.BLOCK_LIGHT.comment=Warm light on sunny sides, cool colour in the shade and in corners. Costs next to nothing.
+option.BLOCK_RELIEF=Relief
+option.BLOCK_RELIEF.comment=The pictures of blocks close by catch the light as if they had depth. 0 is a little faster.
+suffix.BLOCK_RELIEF= %
+option.BLOCK_WASH=Watercolour
+option.BLOCK_WASH.comment=Soft washes of colour over the land, so that it does not look tiled. 0 is a little faster.
+suffix.BLOCK_WASH= %
 
 option.CURVE=Curved world
 option.CURVE.comment=How many blocks the land has sunk where the game stops drawing it. 0: flat. From 64 on, land can be missing at the top of the screen when you look down from high up.

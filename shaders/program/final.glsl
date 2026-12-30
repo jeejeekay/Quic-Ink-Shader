@@ -92,7 +92,7 @@ void main() {
     vec3 view = vec3(0.04, 0.05, 0.10);
     if (depth < 1.0) {
         view = vec3(1.0, 0.25, 0.75) * grey;
-        if (sameSpot(note.b, distanceAt(depth))) {
+        if (note.g > 0.25) {
             if (near(note.g, KIND_BLOCK)) view = vec3(grey);
             if (near(note.g, KIND_CREATE)) view = vec3(0.3, 1.0, 0.4) * grey;
             view = mix(view, vec3(1.0, 0.85, 0.1), clamp(note.r, 0.0, 1.0));

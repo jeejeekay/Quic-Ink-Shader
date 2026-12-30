@@ -1,4 +1,4 @@
-// Solid blocks, drawn the way the game does.
+// Solid blocks: the game's own pictures in better light (lib/blocks.glsl).
 #include "/lib/common.glsl"
 
 #ifdef VSH
@@ -10,19 +10,26 @@ out vec2 texcoord;
 out vec2 lmcoord;
 out vec4 tint;
 out vec3 seenPos;
-out float viewDist;
 flat out int blockId;
 out float life;
 out vec2 place;
+#if BLOCK_RELIEF > 0
+in vec4 mc_midTexCoord;
+flat out vec4 sprite; // middle and half the size of the block's picture
+#endif
 #include "/lib/glow.glsl"
 #include "/lib/paper.glsl"
+#include "/lib/blocks.glsl"
 
 void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
     gl_Position = ftransform(); // the same sum as the stand-ins use, or layers on a mob flicker
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
-    tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
+    tint = vec4(gl_Color.rgb * blockLight(gl_Normal, gl_Color.a, lmcoord.y), 1.0); // alpha: the shade (separateAo)
+#if BLOCK_RELIEF > 0
+    sprite = vec4(mc_midTexCoord.xy, abs(texcoord - mc_midTexCoord.xy) * 0.98);
+#endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     blockId = int(mc_Entity.x + 0.5);
     vec3 world = seenPos + cameraPosition; // where on the lava: falls run down
@@ -30,7 +37,6 @@ void main() {
     if (blockId == ID_LAVA) place = lavaFlow(place, frameTimeCounter);
     lmcoord.x = withHeld(lmcoord.x, seenPos);
     bendWorld(seenPos, view, gl_Position);
-    viewDist = -view.z;
     life = blockId == ID_GLOW ? breath(world, frameTimeCounter) : 1.0;
 }
 #endif
@@ -43,12 +49,15 @@ void main() {
 #include "/lib/lava.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
+#include "/lib/blocks.glsl"
+#if BLOCK_RELIEF > 0
+flat in vec4 sprite;
+#endif
 
 in vec2 texcoord;
 in vec2 lmcoord;
 in vec4 tint;
 in vec3 seenPos;
-in float viewDist;
 flat in int blockId;
 in float life;
 in vec2 place;
@@ -64,6 +73,15 @@ void main() {
     if (pic.a < 0.1) discard;
 #endif
     vec4 color = pic * tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
+#if BLOCK_RELIEF > 0
+    float relief = blockRelief(pic.rgb, texcoord, sprite, seenPos, length(seenPos));
+#endif
+#if BLOCK_WASH > 0
+    if (blockId != ID_LAVA) color.rgb = blockWash(color.rgb, place);
+#endif
+#if BLOCK_RELIEF > 0
+    color.rgb *= relief;
+#endif
     float dist = fogDistance(seenPos);
     float glow = 0.0;
     vec3 shine = vec3(0.0);
@@ -83,7 +101,7 @@ void main() {
     }
 #endif
     outColor = vec4(gameFog(color.rgb, dist, seenPos), color.a);
-    outNote = vec4(glow, KIND_BLOCK, viewDist, dot(outColor.rgb, vec3(0.33)));
+    outNote = vec4(glow, KIND_BLOCK, dot(outColor.rgb, vec3(0.33)), 1.0);
     outGlow = vec4(glow > 0.0 ? shine * gameFogFade(dist) : vec3(0.0), 1.0);
 }
 #endif

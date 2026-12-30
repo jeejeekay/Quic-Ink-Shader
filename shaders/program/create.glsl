@@ -5,7 +5,6 @@
 #ifdef VSH
 out vec2 texcoord;
 out vec3 seenPos;
-out float viewDist;
 uniform mat4 gbufferModelViewInverse;
 
 void main() {
@@ -14,7 +13,6 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     bendWorld(seenPos, view, gl_Position);
-    viewDist = -view.z;
 }
 #endif
 
@@ -27,7 +25,6 @@ uniform sampler2D lightmap;
 
 in vec2 texcoord;
 in vec3 seenPos;
-in float viewDist;
 
 /* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
@@ -46,6 +43,6 @@ void main() {
     color.rgb *= texture(lightmap, vec2(withHeld(light.x, seenPos), light.y)).rgb;
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
-    outNote = vec4(glow, KIND_CREATE, viewDist, dot(color.rgb, vec3(0.33)));
+    outNote = vec4(glow, KIND_CREATE, dot(color.rgb, vec3(0.33)), 1.0);
 }
 #endif

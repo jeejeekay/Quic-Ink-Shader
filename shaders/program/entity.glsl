@@ -1,6 +1,6 @@
 // Mobs, bosses, players, items, boats, name tags and particles. They look exactly as in the game; they are only
 // here so that they sink with the bent world, get the painted haze, and the light of a torch in the hand.
-// They leave no note: that is how the water knows them (creatures get no turquoise).
+// They wipe out the note of the block behind them, and its glow, as much as they cover.
 #include "/lib/common.glsl"
 
 #ifdef VSH
@@ -60,10 +60,8 @@ in vec3 seenPos;
 #ifdef HAND
 #include "/lib/glow.glsl"
 flat in float lamp;
-/* DRAWBUFFERS:046 */
-#else
-/* DRAWBUFFERS:0 */
 #endif
+/* DRAWBUFFERS:046 */
 void main() {
     vec4 color = texture(gtexture, texcoord);
 #ifdef HAND
@@ -78,10 +76,11 @@ void main() {
 #ifdef HAND
     // a lamp is lit from within: no side of it lies in the shade
     color.rgb = mix(color.rgb, max(color.rgb, pure * 1.08), smoothstep(0.0, 0.7, shines));
-    float dist = gbufferProjection[3][2] / (gl_FragCoord.z * 2.0 - 1.0 + gbufferProjection[2][2]);
-    gl_FragData[1] = vec4(0.0, KIND_NONE, dist, 0.0);
-    gl_FragData[2] = vec4(pure * glowOf(pure) * shines * 0.7, 1.0);
+    gl_FragData[2] = vec4(pure * glowOf(pure) * shines * 0.7, color.a);
+#else
+    gl_FragData[2] = vec4(0.0, 0.0, 0.0, color.a);
 #endif
+    gl_FragData[1] = vec4(0.0, 0.0, 0.0, color.a);
     gl_FragData[0] = color; // written this way, Oculus adds the right test for empty pixels to each kind
 }
 #endif

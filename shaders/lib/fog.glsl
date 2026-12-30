@@ -57,14 +57,53 @@ vec3 fogTone(vec3 pos) { return fogColor; }
 // From high up the land fades much sooner, so that it melts into the haze instead of ending in a ring
 float fogBegin() {
 #ifdef CURVED
-    return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, steadyHeight - GROUND));
+    return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, STEADY - GROUND));
 #else
     return fogStart;
 #endif
 }
 
+#if MIST > 0 && defined PAINTED_SKY
+#ifndef PLAIN_FOG
+#include "/lib/paint.glsl"
+#endif
+// Low mist over the water and in the hollows, in banks that drift. Thick at dawn and in rain, thin at dusk and by
+// night, none by day: then this ends at the first line that asks. It gets thinner upward; how much of it lies
+// between the eye and a place has an exact answer, so no steps are needed
+vec3 mist(vec3 color, vec3 pos) {
+    if (rainStrength <= 0.0 && abs(sunAngle - 0.25) < 0.17) return color; // by day
+    float s = sin(sunAngle * 6.2831853), low = 1.0 - smoothstep(0.02, 0.38, abs(s - 0.06));
+    float much = max(low * (cos(sunAngle * 6.2831853) > 0.0 ? 1.0 : 0.40), max(rainStrength * 0.60, s < 0.0 ? 0.22 : 0.0)) * float(MIST) * 0.01;
+    much *= smoothstep(40.0, 200.0, float(eyeBrightnessSmooth.y)) * (isEyeInWater == 0 ? 1.0 : 0.0);
+    float way = length(pos.xz);
+    if (much < 0.01 || way < 5.0) return color;
+    // (heights as they are without the bend)
+    float bend = max(way - CURVE_FLAT, 0.0) / max(far - CURVE_FLAT, 64.0), eye = cameraPosition.y - GROUND, there = eye + pos.y + bend * bend * float(CURVE);
+#ifndef PLAIN_FOG
+    vec4 banks = texture(paint, (pos.xz + cameraPosition.xz) / 210.0 + frameTimeCounter * vec2(0.0011, 0.0006));
+    there -= (banks.y - 0.5) * 7.0;
+#else
+    vec4 banks = vec4(0.5);
+#endif
+    const float tall = 5.0;
+    float a = max(min(eye, there), 0.0), b = max(max(eye, there), a + 0.01), over = there < 0.0 && eye > 0.0 ? eye / (eye - there) : 1.0;
+    float full = tall * (exp(-a / tall) - exp(-b / tall)) / (b - a) * over; // how thick it is on the way, on average
+    float hidden = 1.0 - exp(-full * (way - 5.0) * 0.085 * much * (0.18 + 1.6 * smoothstep(0.30, 0.78, banks.x)));
+#ifndef PLAIN_FOG
+    float edge; // a few veils of paint, one behind the other
+    hidden = washesSoft(hidden, 6.0, 0.16, edge) * 0.86;
+#else
+    hidden *= 0.86;
+#endif
+    return mix(color, mix(fogTone(vec3(pos.x, 0.02 * way, pos.z)), vec3(1.0), 0.34 * (1.0 - smoothstep(-0.2, 0.0, -s))), hidden);
+}
+#else
+vec3 mist(vec3 color, vec3 pos) { return color; }
+#endif
+
 vec3 gameFog(vec3 color, float dist, vec3 pos) {
     float begin = fogBegin();
+    color = mist(color, pos);
     if (dist <= begin) return color;
     float much = dist < fogEnd ? smoothstep(begin, fogEnd, dist) : 1.0;
 #if defined WORLD_VENUS && !defined PLAIN_FOG

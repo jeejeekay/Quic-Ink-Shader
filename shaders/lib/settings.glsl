@@ -18,7 +18,13 @@
 #define CLOUDS // Coloured brush strokes for clouds. Need the painted sky
 #define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]
 #define CURVE 32 // [0 16 24 32 40 48 64 96 128]
+#define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
+
+// ---- Blocks
+#define BLOCK_LIGHT // Warm light on sunny sides, cool colour in the shade and in corners
+#define BLOCK_RELIEF 100 // [0 25 50 75 100 125 150 200]
+#define BLOCK_WASH 100 // [0 25 50 75 100 125 150 200]
 
 // ---- Glow
 #define GLOW // A soft halo round everything that glows

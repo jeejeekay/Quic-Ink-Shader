@@ -9,7 +9,6 @@ uniform mat4 gbufferModelViewInverse;
 out vec2 texcoord;
 out vec4 tint;
 out vec3 seenPos;
-out float viewDist;
 
 void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
@@ -18,7 +17,6 @@ void main() {
     tint = gl_Color;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     bendWorld(seenPos, view, gl_Position);
-    viewDist = -view.z;
 }
 #endif
 
@@ -31,12 +29,10 @@ uniform float alphaTestRef; // 0.0001 for eyes, 0.1 for the layers that cover
 in vec2 texcoord;
 in vec4 tint;
 in vec3 seenPos;
-in float viewDist;
 
-/* RENDERTARGETS: 0,4,6 */
+/* RENDERTARGETS: 0,6 */
 layout(location = 0) out vec4 outColor;
-layout(location = 1) out vec4 outNote;
-layout(location = 2) out vec4 outGlow;
+layout(location = 1) out vec4 outGlow;
 
 void main() {
     vec4 color = texture(gtexture, texcoord) * tint;
@@ -52,6 +48,5 @@ void main() {
         outColor = vec4(color.rgb * gameFogFade(dist), 0.0);
     }
     outGlow = vec4(color.rgb * glow * gameFogFade(dist) * 0.8, alphaTestRef > 0.05 ? color.a : 0.0);
-    outNote = vec4(glow, KIND_NONE, viewDist, 0.0);
 }
 #endif
