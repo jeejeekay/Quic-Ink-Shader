@@ -17,6 +17,7 @@ out vec4 tint;
 out vec3 seenPos;
 out float viewDist;
 out float upward;
+out vec2 land; // x 1 at corners that touch land, y 1 where it lies all round
 out vec2 place;
 flat out int blockId;
 flat out vec3 toLight;
@@ -40,7 +41,18 @@ void main() {
     gl_Position = ftransform();
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
-    tint = gl_Color;
+    tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
+    land = vec2(0.0);
+#ifdef WATER_EDGE
+    // Is there land at this corner? The game darkens the corners of water next to solid blocks: each of the
+    // three neighbours on its own level takes a fifth of the gap above the water, each of the four one level
+    // higher (a cliff, a pier) a fifth of the rest. So both can be told apart. This comes from the world, not
+    // from the screen: whatever stands in front, it holds. Needs smooth lighting in the game
+    if (gl_Normal.y > 0.5) {
+        float gap = 1.0 - fract((gbufferModelViewInverse * view).y + cameraPosition.y), dark = 1.0 - gl_Color.a, high = 0.2 * (1.0 - gap);
+        if (gap > 0.05 && gap < 0.6) land = step(vec2(0.1, 0.5) * gap, vec2(dark - floor(dark / high + 0.02) * high));
+    }
+#endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     upward = gl_Normal.y;
     place = paperAt(seenPos + cameraPosition);
@@ -113,6 +125,7 @@ in vec4 tint;
 in vec3 seenPos;
 in float viewDist;
 in float upward;
+in vec2 land;
 in vec2 place;
 flat in int blockId;
 flat in vec3 toLight;
@@ -142,37 +155,20 @@ layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outGlow;
 
 #ifdef WATER_EDGE
-// Is there a block at this place, seen from the camera? 1 yes, 0 no, -1 can't be told: off the screen, or
-// something stands in front (the hand, a mob, a cogwheel). Its pixel then shows something a little nearer
-// than the place itself
-float blockAt(vec3 pos) {
-    vec3 view = pos * mat3(gbufferModelViewInverse); // (turned back; the walk's bobbing is small enough to leave out)
-    vec2 at = vec2(gbufferProjection[0][0] * view.x, gbufferProjection[1][1] * view.y) / -view.z * 0.5 + 0.5;
-    if (view.z > -0.3 || at != clamp(at, 0.002, 0.998)) return -1.0;
-    float seen = gbufferProjection[3][2] / (texture(depthtex1, at).r * 2.0 - 1.0 + gbufferProjection[2][2]);
-    if (seen > -view.z + 0.06) return 0.0; // looks right through it
-    vec4 note = texture(colortex4, at);
-    return seen > -view.z - 3.0 && near(note.g, KIND_BLOCK) && sameSpot(note.b, seen) ? 1.0 : -1.0;
-}
-// A whole side of a block is either land or not, so any place along it will do: if one can't be seen, the next
-bool landAt(vec3 cell, vec2 way) {
-    vec3 mid = cell + vec3(way.x, 0.0, way.y) * 0.62, along = vec3(way.y, 0.0, way.x);
-    float is = blockAt(mid);
-    if (is < 0.0) is = blockAt(mid + along * 0.42);
-    if (is < 0.0) is = blockAt(mid - along * 0.42);
-    if (is < 0.0) is = blockAt(mid + along * 0.21);
-    if (is < 0.0) is = blockAt(mid - along * 0.21);
-    return is > 0.5;
-}
-// how far to the shore, in blocks, up to half a block
-float shoreAt(vec3 world) {
-    vec2 in_ = fract(world.xz), side = step(0.5, in_) * 2.0 - 1.0, off = 0.5 - abs(in_ - 0.5);
-    vec3 cell = vec3(floor(world.x) + 0.5, world.y + 0.03, floor(world.z) + 0.5) - cameraPosition;
-    float shore = 1.0;
-    if (off.x < 0.48 && landAt(cell, vec2(side.x, 0.0))) shore = off.x;
-    if (off.y < min(shore, 0.48) && landAt(cell, vec2(0.0, side.y))) shore = off.y;
-    if (shore > 0.99 && length(off) < 0.48 && blockAt(cell + vec3(side.x, 0.0, side.y) * 0.62) > 0.5) shore = length(off);
-    return shore;
+// How far to the land, in blocks; 1 for "too far to matter". land.x is a slope within each half of a block,
+// and the way it falls tells how the land lies there
+float shoreAt() {
+    vec2 at = seenPos.xz + cameraPosition.xz, ax = dFdx(seenPos.xz), ay = dFdy(seenPos.xz);
+    float fx = dFdx(land.x), fy = dFdy(land.x), area = ax.x * ay.y - ay.x * ax.y;
+    if (land.x < 0.3) return 1.0;
+    vec2 p = fract(at), slope = abs(area) < 1.0e-12 ? vec2(0.0) : floor(vec2(fx * ay.y - fy * ax.y, fy * ax.x - fx * ay.x) / area + 0.5);
+    if (slope == vec2(0.0)) { // all of it touches land: the inside of a corner, or a trench, which stays plain
+        vec2 rim = min(p, 1.0 - p);
+        return land.y > 0.001 ? min(rim.x, rim.y) : 1.0;
+    }
+    if (slope.x * slope.y == 0.0) return 1.0 - land.x; // a straight shore
+    vec2 corner = step(0.0, slope), off = abs(p - corner);
+    return land.x + dot(slope, corner - p) > 1.5 ? min(off.x, off.y) : length(off); // land on two sides, or only its tip
 }
 #endif
 
@@ -294,23 +290,19 @@ vec4 inkWater() {
 #endif
 #ifdef WATER_EDGE
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
-    if (upward > 0.5 && far < 64.0) {
-        float shore = shoreAt(seenPos + cameraPosition);
-        if (shore < 0.48) {
-            float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
-            float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;
-            // runs out far off and toward the border of the screen, where the land can't be seen any more
-            vec2 rim = min(gl_FragCoord.xy, vec2(viewWidth, viewHeight) - gl_FragCoord.xy) / viewHeight;
-            float there = (1.0 - smoothstep(40.0, 64.0, far)) * smoothstep(0.0, 0.07, min(rim.x, rim.y));
-            float pale = 1.0 - smoothstep(wide * 0.55 - soft, wide * 0.55 + soft, shore);
-            // paint that dries leaves its colour in a line at its edge, and fades outward from there
-            float pool = (1.0 - pale) * (1.0 - smoothstep(wide * 0.55, wide + 0.06, shore));
-            vec3 foam = mix(water0, vec3(1.0), 0.72) * lit * (0.75 + 0.35 * light);
-            color = mix(color, water2 * lit, pool * 0.55 * there);
-            color = mix(color, foam, pale * 0.80 * there);
-            float a = max(pale * 0.80, pool * 0.60) * there;
-            alpha = max(alpha, a);
-        }
+    float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;
+    if (shore < 0.5) {
+        float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
+        float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;
+        float there = 1.0 - smoothstep(60.0, 110.0, far);
+        float pale = 1.0 - smoothstep(wide * 0.55 - soft, wide * 0.55 + soft, shore);
+        // paint that dries leaves its colour in a line at its edge, and fades outward from there
+        float pool = (1.0 - pale) * (1.0 - smoothstep(wide * 0.55, wide + 0.06, shore));
+        vec3 foam = mix(water0, vec3(1.0), 0.72) * lit * (0.75 + 0.35 * light);
+        color = mix(color, water2 * lit, pool * 0.55 * there);
+        color = mix(color, foam, pale * 0.80 * there);
+        float a = max(pale * 0.80, pool * 0.60) * there;
+        alpha = max(alpha, a);
     }
 #endif
     return vec4(color + grain(gl_FragCoord.xy), alpha);

@@ -17,6 +17,7 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
+    bendWorld(seenPos, view, gl_Position);
     viewDist = -view.z;
 }
 #endif

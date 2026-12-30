@@ -10,7 +10,7 @@ uniform mat4 gbufferModelViewInverse;
 uniform mat4 gbufferProjectionInverse;
 out vec3 ray;
 out vec4 tint;
-out vec3 star;
+flat out float own; // a number of its own for each star
 flat out int kind; // 1 the disc, 2 a star, 3 the fan
 flat out float dip;
 #ifdef AIR
@@ -30,7 +30,7 @@ void main() {
     dip = horizonDip();
     tint = gl_Color;
     ray = vec3(0.0);
-    star = floor(gl_Vertex.xyz * 0.5);
+    own = fract(sin(float(gl_VertexID / 4) * 12.9898) * 43758.5453);
     float wide = length(gl_Vertex.xz);
     if (abs(gl_Vertex.y - 16.0) < 0.001 && (wide < 0.01 || abs(wide - 512.0) < 1.0)) {
         kind = 1;
@@ -51,7 +51,7 @@ void main() {
 #endif
 in vec3 ray;
 in vec4 tint;
-in vec3 star;
+flat in float own;
 flat in int kind;
 flat in float dip;
 
@@ -117,7 +117,6 @@ vec3 nebula(vec3 dir) {
 void main() {
     if (kind == 3) discard; // no air, no red sky
     if (kind == 2) {
-        float own = fract(sin(dot(star, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         outColor = tint * vec4(vec3(1.25), 1.0) * (0.55 + 0.9 * own * own); // no twinkle without air
         return;
     }

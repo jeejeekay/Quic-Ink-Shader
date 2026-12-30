@@ -22,7 +22,7 @@ void main() {
     gl_Position = ftransform(); // the same sum as the stand-ins use, or layers on a mob flicker
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
-    tint = gl_Color;
+    tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     blockId = int(mc_Entity.x + 0.5);
     vec3 world = seenPos + cameraPosition; // where on the lava: falls run down

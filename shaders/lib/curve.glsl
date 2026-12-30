@@ -1,6 +1,6 @@
 // The world bends away like a ball: land sinks behind the horizon instead of ending where the game stops
 // drawing. It is flat for the first 64 blocks, so everything you build, hit or fight stays exactly where it
-// is, and what the game draws by itself (mobs, items) still fits.
+// is. Blocks, water, Create, mobs, items and particles all bend alike.
 // Not more than about 48 without a reason: the game leaves out what it thinks is off the screen, and it
 // doesn't know about the bend.
 #if CURVE > 0

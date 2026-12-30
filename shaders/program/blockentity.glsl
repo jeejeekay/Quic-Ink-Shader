@@ -53,7 +53,8 @@ void main() {
 #endif
     // Models (chests) are shaded by the game's two lamps. What is built like a block (fluids) has its
     // shade in the colour already; Oculus marks such corners with a block number, -1 for "none"
-    if (mc_Entity.x > -0.5) {
+    if (mc_Entity.x < -0.5) tint = vec4(tint.rgb * tint.a, 1.0);
+    else {
 #ifdef WORLD_NETHER
         const vec3 lampA = vec3(0.1617, 0.8085, -0.5659), lampB = vec3(-0.1617, -0.8085, 0.5659);
 #else

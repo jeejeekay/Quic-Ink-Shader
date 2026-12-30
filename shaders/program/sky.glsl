@@ -14,7 +14,7 @@ uniform mat4 gbufferProjectionInverse;
 #include "/lib/paper.glsl"
 out vec3 ray;
 out vec4 tint;
-out vec3 star;
+flat out float own; // a number of its own for each star
 // the same for the whole sky, so worked out per corner and not per pixel
 flat out vec3 c0;
 flat out vec3 c1;
@@ -42,14 +42,14 @@ void main() {
     below = seaHaze(t);
     level = strokeLevel(frameTimeCounter * 0.25, vec4(0.0, 2.0, 4.0, 1.0));
     tint = gl_Color;
-    ray = star = vec3(0.0);
+    ray = vec3(0.0);
+    own = fract(sin(float(gl_VertexID / 4) * 12.9898) * 43758.5453);
     if (renderStage == MC_RENDER_STAGE_SKY) {
         vec2 at = gl_Vertex.xz / 512.0 * 3.0; // an eight-sided disc, three times as wide as the screen
         gl_Position = vec4(at, 0.99999, 1.0);
         ray = mat3(gbufferModelViewInverse) * vec3(at.x * gbufferProjectionInverse[0][0], at.y * gbufferProjectionInverse[1][1], -1.0);
     } else {
         gl_Position = ftransform();
-        star = floor(gl_Vertex.xyz * 0.5); // about the same for all corners of a star
         ray = mat3(gbufferModelViewInverse) * (gl_ModelViewMatrix * gl_Vertex).xyz;
     }
     // turned per corner: a direction for the dome may have any length
@@ -83,7 +83,7 @@ flat in vec3 cloudCool;
 flat in vec4 level;
 in vec3 ray;
 in vec4 tint;
-in vec3 star;
+flat in float own;
 
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outColor;
@@ -124,7 +124,6 @@ void main() {
         outColor = vec4(color * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor) + grain(gl_FragCoord.xy), 1.0);
     } else if (renderStage == MC_RENDER_STAGE_STARS) {
         // splashes of white from the brush, each with a tint and a slow twinkle of its own
-        float own = fract(sin(dot(star, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         vec3 color = own < 0.33 ? vec3(1.0, 0.86, 0.72) : own < 0.66 ? vec3(0.76, 0.90, 1.0) : vec3(0.95, 0.80, 1.0);
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
 #ifdef CLOUDS

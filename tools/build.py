@@ -16,6 +16,7 @@ PROGRAMS = {
     'gbuffers_terrain_solid': ('terrain', []), 'gbuffers_terrain_cutout': ('terrain', ['CUTOUT']),
     'gbuffers_water': ('water', []), 'gbuffers_spidereyes': ('eyes', []),
     'clrwl_gbuffers': ('create', []), 'gbuffers_block': ('blockentity', []),
+    'gbuffers_entities': ('entity', []), 'gbuffers_particles': ('entity', []),
     'composite': ('glow_pick', []), 'composite1': ('glow_spread', []), 'final': ('final', []),
 }
 # only where the sky is ours to paint
