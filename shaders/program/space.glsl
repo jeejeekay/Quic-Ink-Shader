@@ -1,4 +1,5 @@
-// The sky without air: over the Moon and in the orbits. Near black, with nebulas of thin paint.
+// The skies of Ad Astra. Without air (the Moon, the orbits): near black, with nebulas of thin paint. With
+// air (AIR is set: Mars, Venus, Mercury, Glacio): lib/airs.glsl.
 // Ad Astra draws the game's sky disc, then its stars, a sunrise fan, and squares for sun and planets
 // (bodies.glsl). Oculus calls all of it "custom sky", so what is what is told by the shape.
 #include "/lib/common.glsl"
@@ -11,7 +12,21 @@ out vec3 ray;
 out vec4 tint;
 out vec3 star;
 flat out int kind; // 1 the disc, 2 a star, 3 the fan
+#ifdef AIR
+#include "/lib/airs.glsl"
+uniform float sunAngle;
+flat out vec3 c0;
+flat out vec3 c1;
+flat out vec3 c2;
+flat out vec3 c3;
+flat out vec3 cloudy;
+flat out vec3 dusk;
+flat out vec3 when; // day, low sun, night
+#endif
 void main() {
+#ifdef AIR
+    airColors(sunAngle, when, c0, c1, c2, c3, cloudy, dusk);
+#endif
     tint = gl_Color;
     ray = vec3(0.0);
     star = floor(gl_Vertex.xyz * 0.5);
@@ -42,6 +57,46 @@ flat in int kind;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outColor;
 
+#ifdef AIR
+#include "/lib/airs.glsl"
+uniform float sunAngle;
+uniform float fogEnd;
+flat in vec3 c0;
+flat in vec3 c1;
+flat in vec3 c2;
+flat in vec3 c3;
+flat in vec3 cloudy;
+flat in vec3 dusk;
+flat in vec3 when;
+
+vec3 airSky(vec3 dir) {
+    const float wet = float(SKY_WASH) * 0.01;
+    float time = frameTimeCounter, up = max(dir.y, 0.0);
+    vec2 at = dir.xz / (up + 0.28) * 9.0;
+    Strokes big = strokesAt(at * AIR_STRETCH + time * AIR_WIND, 34.0, 0.02, time * 0.25, vec4(0.0, 2.0, 4.0, 1.0));
+    Strokes small = strokesAt(at.yx * AIR_STRETCH.yx + time * AIR_WIND.yx * 1.6, 17.0, 0.02, time * 0.3, vec4(3.0, 0.5, 5.0, 2.0));
+    float edge, haze = smoothstep(0.0, 0.14, up), h = washes(pow(up, 0.62) + (big.hills.z - 0.5) * 0.26 * wet * haze, 7.0, edge);
+    vec3 ink = glaze(ramp4(c0, c1, c2, c3, h), 1.0 + (thickness(big, small, 0.55, 0.6) - 1.0 + edge * 0.3) * wet * haze);
+    // round a low sun. On Mars it is blue
+    vec3 sun = sunAt(sunAngle);
+#ifdef WORLD_VENUS
+    sun.x = -sun.x; // runs backwards
+#endif
+    float to = max(dot(dir, sun), 0.0);
+    ink = mix(ink, dusk, when.y * (to * to * to * 0.55 + smoothstep(0.90, 1.0, to) * 0.35));
+    // dust, vapour or snow in broad soft washes
+    float veil = smoothstep(0.62 - AIR_CLOUDS * 0.45, 0.98 - AIR_CLOUDS * 0.35, big.hills.x * 0.65 + small.hills.y * 0.35) * haze;
+    ink = mix(ink, glaze(cloudy, 1.0 + 0.8 * small.wet.x), veil * (0.35 + 0.55 * AIR_CLOUDS));
+#ifdef WORLD_GLACIO
+    // northern lights: ribbons hanging over the ice, by night and a little at dusk
+    vec4 fold = texture(paint, at / 58.0 + time * vec2(0.0016, 0.0007));
+    float ribbon = exp(-abs(fold.x - 0.5) * 26.0) + 0.6 * exp(-abs(fold.w - 0.45) * 30.0);
+    ribbon *= (when.z + 0.35 * when.y) * smoothstep(0.08, 0.30, up) * (0.45 + 0.75 * small.hills.z);
+    ink += mix(HEX(0x3ff0a8), HEX(0xb060f0), smoothstep(0.35, 0.75, fold.y)) * ribbon * 0.62;
+#endif
+    return ink;
+}
+#else
 vec3 nebula(vec3 dir) {
     const float wet = float(SKY_WASH) * 0.01;
     float time = frameTimeCounter;
@@ -58,6 +113,8 @@ vec3 nebula(vec3 dir) {
     return glaze(ink, 1.0 + (thickness(big, small, 0.5, 0.5) - 1.0 + edge * 0.3) * wet);
 }
 
+#endif
+
 void main() {
     if (kind == 3) discard; // no air, no red sky
     if (kind == 2) {
@@ -65,7 +122,13 @@ void main() {
         outColor = tint * vec4(vec3(1.25), 1.0) * (0.55 + 0.9 * own * own); // no twinkle without air
         return;
     }
-    vec3 dir = normalize(ray), color = nebula(dir);
+    vec3 dir = normalize(ray);
+#ifdef AIR
+    // the game's haze at the horizon stays, and thick fog hides it all (sandstorms, Venus)
+    vec3 color = mix(fogColor, airSky(dir), smoothstep(-0.01, 0.20, dir.y) * smoothstep(40.0, 100.0, fogEnd));
+#else
+    vec3 color = nebula(dir);
+#endif
 #ifdef WORLD_MOON
     color = mix(fogColor, color, smoothstep(-0.02, 0.16, dir.y)); // where the ground fades out
 #endif

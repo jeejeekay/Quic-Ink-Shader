@@ -1,27 +1,26 @@
-// Clouds as a painter's washes: soft grey and white splotches over the sky, no shapes of their own (Jake).
-// Two looks at the paint map for each pixel of sky and nothing else, so they cost next to nothing.
-// Needs paint.glsl, palette.glsl, frameTimeCounter, sunAngle, rainStrength.
+// Clouds: brush strokes like those of the sky, but as if the colour had gone out of them there. One look at
+// the paint map gives four strokes that lie over each other; the more of them, the darker the grey (Jake:
+// "still water colors splotches, just in a greyer color, or maybe a desaturating effect").
+// Clouds with shapes and depth were tried twice and cost far too many frames.
+// Needs paint.glsl, frameTimeCounter, rainStrength.
 
-// colour, already multiplied, and cover
-vec4 cloudsAlong(vec3 dir) {
-    float low = smoothstep(0.03, 0.22, dir.y); // they thin out into the haze
-    if (low <= 0.0) return vec4(0.0);
-    vec2 at = dir.xz / (dir.y + 0.24) * 9.0, wind = frameTimeCounter * vec2(0.030, 0.012);
-    vec4 broad = texture(paint, (at + wind) / 46.0), fine = texture(paint, (at.yx + wind * 1.5) / 25.0 + 0.4);
-    float gap = mix(0.55 - (float(CLOUD_AMOUNT) - 100.0) * 0.0035, 0.18, rainStrength);
-    float wash = broad.x * 0.68 + fine.y * 0.32 - gap, second = broad.w * 0.60 + fine.z * 0.40 - gap - 0.02;
-    float a = smoothstep(-0.05, 0.20, wash), b = smoothstep(-0.03, 0.24, second), core = smoothstep(0.10, 0.42, wash);
+// how much cloud: x cover, y how many strokes lie there, z their dark edges
+vec3 cloudAt(vec3 dir) {
+    float low = smoothstep(0.04, 0.16, dir.y); // they run out into the haze
+    if (low <= 0.0) return vec3(0.0);
+    vec2 at = dir.xz / (dir.y + 0.26) * 9.0 + frameTimeCounter * vec2(0.034, 0.013);
+    vec4 h = texture(paint, at / 31.0) - (vec4(0.68, 0.74, 0.80, 0.71) - (float(CLOUD_AMOUNT) - 100.0) * 0.003 - rainStrength * 0.40);
+    vec4 wet = smoothstep(-0.014, 0.014, h), rim = wet * exp(-max(h, 0.0) / 0.024);
+    float strokes = dot(wet, vec4(1.0));
+    return vec3((1.0 - (1.0 - 0.80 * wet.x) * (1.0 - 0.74 * wet.y) * (1.0 - 0.70 * wet.z) * (1.0 - 0.74 * wet.w)) * low, strokes, max(max(rim.x, rim.y), max(rim.z, rim.w)) * low);
+}
 
-    vec4 time = timeOfDay(sunAngle);
-    vec3 c0, c1, c2, c3, glow, sun = sunAt(sunAngle);
-    cloudColors(time, c0, c1, c2, c3, glow);
-    // white where the paint is thin, grey where it lies thick or twice
-    vec3 color = mix(c3, c2, a);
-    color = mix(color, c1, max(core * 0.75, a * b * 0.80));
-    color = mix(color, c0, core * b * 0.45);
-    color = mix(color, vec3(dot(color, vec3(0.33, 0.45, 0.22))) * (1.0 - 0.10 * core - 0.08 * a * b), 0.50); // grey, not the sky's colour
-    color = mix(color, glow, pow(max(dot(dir, sun), 0.0), 6.0) * (1.0 - core) * 0.55 * (0.3 + 0.7 * (time.y + time.z)));
-    color = mix(color, dot(color, vec3(0.32, 0.42, 0.26)) * vec3(0.78, 0.83, 0.90), rainStrength * 0.8);
-    float cover = max(a * 0.86, b * 0.55) * low;
-    return vec4(color * cover, cover);
+// t: how much day, sunset, sunrise and night it is
+vec3 cloudOver(vec3 sky, vec3 dir, vec4 t) {
+    vec3 cloud = cloudAt(dir);
+    float grey = dot(sky, vec3(0.30, 0.50, 0.20)), pale = dot(t, vec4(1.00, 0.90, 0.92, 0.46)) * (1.0 - 0.25 * rainStrength);
+    // lifted toward white, a breath of the sky left in it, and darker where strokes cross
+    vec3 color = mix(vec3(mix(grey, pale, 0.80)), sky, 0.12) * (1.0 - 0.10 * max(cloud.y - 1.0, 0.0));
+    color *= 1.0 - 0.14 * cloud.z;
+    return mix(sky, color, cloud.x);
 }

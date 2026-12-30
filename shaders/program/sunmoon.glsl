@@ -76,7 +76,7 @@ void main() {
     outColor = vec4(c.rgb, c.a * tint.a);
 #ifdef CLOUDS
     vec3 dir = normalize(ray);
-    outColor.a *= 1.0 - cloudsAlong(dir).a * 0.85; // it shines through a little
+    outColor.a *= 1.0 - cloudAt(dir).x * 0.80; // it shines through a little
 #endif
 }
 #endif

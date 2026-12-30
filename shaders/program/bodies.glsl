@@ -50,19 +50,19 @@ void main() {
     vec4 run = texture(paint, p * 0.13 + vec2(0.31, 0.62) + time * 0.0008) - 0.5;
     vec4 c = vec4(0.0);
 
-    if (dot(to, sun) > 0.9995 && size < 40.0) { // the sun: white, no air to redden it
+    if (isSun(size, dot(to, sun))) { // the sun: white at heart
         if (halo) {
             float fade = smoothstep(3.0, 2.3, r);
             vec2 ring = blot(r + run.w * 0.7, 2.25, pixel + 0.03);
-            over(c, HEX(0xffd98a), (ring.x * 0.10 + ring.y * 0.10) * fade);
+            over(c, mix(HEX(0xffd98a), SUN_SKIN, 0.7), (ring.x * 0.10 + ring.y * 0.10) * fade);
             ring = blot(r + run.z * 0.5, 1.65, pixel + 0.03);
-            over(c, HEX(0xffe9b0), (ring.x * 0.18 + ring.y * 0.14) * fade);
+            over(c, mix(HEX(0xffe9b0), SUN_SKIN, 0.5), (ring.x * 0.18 + ring.y * 0.14) * fade);
             ring = blot(r + run.y * 0.3, 1.20, pixel + 0.02);
             over(c, HEX(0xfff4d0), (ring.x * 0.38 + ring.y * 0.14) * fade);
             c.a *= smoothstep(0.80, 0.92, r);
         } else {
             vec2 disc = blot(r + run.x * 0.08, 0.90, pixel + 0.01);
-            over(c, glaze(mix(HEX(0xffffff), HEX(0xffe07a), smoothstep(0.45, 1.0, r) * 0.9), 1.0 + disc.y * 0.8), disc.x);
+            over(c, glaze(mix(HEX(0xffffff), SUN_SKIN, smoothstep(0.45, 1.0, r) * 0.9), 1.0 + disc.y * 0.8), disc.x);
         }
     } else {
         int who = whoIs(size);
@@ -82,6 +82,9 @@ void main() {
             vec3 n = vec3(p, sqrt(max(1.0 - r * r, 0.0)));
             vec3 world = normalize(U * n.x + V * n.y - to * n.z);
             over(c, planet(who, n, dot(world, sun), pixel), smoothstep(pixel, -pixel, r - rough));
+#ifdef AIR
+            c.a *= mix(0.22, 1.0, smoothstep(-0.25, 0.45, dot(world, sun))); // the sky lies over its dark side
+#endif
         }
     }
     outColor = vec4(c.rgb, c.a * (halo ? tint.a : 1.0));

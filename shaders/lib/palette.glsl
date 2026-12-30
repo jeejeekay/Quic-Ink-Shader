@@ -37,16 +37,6 @@ void skyAccents(vec4 t, out vec3 a, out vec3 b) {
     b = TIMES(0x5f93dc, 0x9a3f84, 0x7a35e0, 0x43307e);
 }
 
-// clouds, from their shade to where the light falls. White at every hour, with a shade darker than the sky,
-// so they always stand out from it (Jake); the sky's colour only comes in as glow
-void cloudColors(vec4 t, out vec3 c0, out vec3 c1, out vec3 c2, out vec3 c3, out vec3 glow) {
-    c0 = TIMES(0x86a4d4, 0x513a58, 0x46386e, 0x121b3a);
-    c1 = TIMES(0xb8cfea, 0xa88f9e, 0x9a90ba, 0x3f4e74);
-    c2 = TIMES(0xeef3f2, 0xf0e4da, 0xeee6f0, 0x93a4bf);
-    c3 = TIMES(0xffffff, 0xfffaf0, 0xfffafa, 0xdbe5f0);
-    glow = TIMES(0xfffdf0, 0xffa85a, 0xff8cc8, 0xc4dcec);
-}
-
 vec3 ramp4(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
     t = clamp(t, 0.0, 1.0) * 3.0;
     return t < 1.0 ? mix(a, b, t) : t < 2.0 ? mix(b, c, t - 1.0) : mix(c, d, t - 2.0);

@@ -7,7 +7,7 @@
 #define DIVE_SIGHT 50 // [24 32 40 50 64 80 96 128]
 #define WATER_COVER 100 // [0 25 50 75 100 125 150 175 200]
 #define SURFACE_BELOW 40 // [0 10 20 30 40 50 60 70 80 90 100]
-#define WATER_EDGE // Paler, softly, where the water is thin over the land
+#define WATER_EDGE // A pale, soft line where the water meets blocks
 #define WATER_WASH 100 // [0 25 50 75 100 125 150 200]
 #define WATER_SHINE 100 // [0 25 50 75 100 125 150]
 #define WATER_BIOME 0 // [0 10 20 25 30 40 50 60 70 80 90 100]
@@ -15,7 +15,7 @@
 // ---- Sky
 #define SKY // Painted skies: the overworld, the Moon, the orbits
 #define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
-#define CLOUDS // Soft grey splotches for clouds. Need the painted sky
+#define CLOUDS // Greyed brush strokes for clouds. Need the painted sky
 #define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 

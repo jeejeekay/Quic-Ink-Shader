@@ -21,10 +21,36 @@ int whoIs(float size) {
     return MERCURY;
 #elif defined WORLD_GLACIO_ORBIT
     return size > 60.0 ? GLACIO : VICINUS;
+#elif defined WORLD_MARS
+    return size > 1.0 ? MOON : EARTH; // Phobos, Deimos
+#elif defined WORLD_VENUS
+    return size > 0.4 ? EARTH : MERCURY;
+#elif defined WORLD_MERCURY
+    return VENUS;
+#elif defined WORLD_GLACIO
+    return VICINUS;
 #else
     return EARTH; // over the Moon
 #endif
 }
+
+// Where there is air, the sun is told by its size (on Venus it runs backwards); else by where it stands
+bool isSun(float size, float along) {
+#if defined WORLD_MARS || defined WORLD_VENUS || defined WORLD_MERCURY || defined WORLD_GLACIO
+    return size > 5.0 && size < 30.0;
+#else
+    return along > 0.9995 && size < 40.0;
+#endif
+}
+#if defined WORLD_MARS
+#define SUN_SKIN HEX(0x8fe0ff)
+#elif defined WORLD_VENUS
+#define SUN_SKIN HEX(0xff9a4a)
+#elif defined WORLD_MERCURY
+#define SUN_SKIN HEX(0xff8a4a)
+#else
+#define SUN_SKIN HEX(0xffe07a)
+#endif
 
 vec4 airOf(int who) { // colour, and how much air there is
     return who == EARTH ? vec4(HEX(0x86d2ff), 1.0) : who == MOON ? vec4(HEX(0xc6cfe6), 0.30) : who == MARS ? vec4(HEX(0xffa67a), 0.75)

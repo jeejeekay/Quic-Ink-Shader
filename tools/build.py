@@ -22,7 +22,14 @@ PROGRAMS = {
 SKY = {'gbuffers_skybasic': ('sky', []), 'gbuffers_skytextured': ('sunmoon', []), 'gbuffers_clouds': ('noclouds', [])}
 # no air: the Moon and the orbits
 SPACE = {'gbuffers_skybasic': ('space', []), 'gbuffers_skytextured': ('bodies', [])}
-def sky(world): return SKY if world == 'overworld' else SPACE if world == 'moon' or world.endswith('_orbit') else {}
+# air: the planets, seen from the ground
+AIR = {k: (p, ['AIR']) for k, (p, _) in SPACE.items()}
+NOCLOUDS = {'gbuffers_clouds': ('noclouds', [])}
+def sky(world):
+    if world == 'overworld': return SKY
+    if world in ('mars', 'mercury'): return AIR
+    if world in ('venus', 'glacio'): return {**AIR, **NOCLOUDS}
+    return SPACE if world == 'moon' or world.endswith('_orbit') else {}
 # programs that a setting switches off
 SWITCH = {'gbuffers_block': 'GLOW_BLOCK_ENTITIES', 'composite': 'GLOW', 'composite1': 'GLOW', **{k: 'SKY' for k in SKY}}
 ALSO = {'gbuffers_clouds': 'CLOUDS'} # a second setting that switches it off
@@ -39,7 +46,7 @@ def generate():
                 (d / f'{name}.{ext}').write_text('\n'.join(head) + f'\n#include "/program/{prog}.glsl"\n', newline='\n')
     p = S / 'shaders.properties'; t = p.read_text()
     p.write_text(t[:t.index(MARK)] + MARK + ''.join(f'#ifndef {o}\n' + ''.join(f'program.world_{w}/{n}.enabled=false\n' for w in WORLDS for n in SWITCH if SWITCH[n] == o and (n not in SKY or n in sky(w))) + '#endif\n' for o in dict.fromkeys(SWITCH.values()))
-                 + ''.join(f'#ifndef {o}\nprogram.world_overworld/{n}.enabled=false\n#endif\n' for n, o in ALSO.items()), newline='\n')
+                 + ''.join(f'#ifndef {o}\n' + ''.join(f'program.world_{w}/{n}.enabled=false\n' for w in WORLDS if n in sky(w)) + '#endif\n' for n, o in ALSO.items()), newline='\n')
     (S / 'dimension.properties').write_text('\n'.join(lines) + '\n', newline='\n')
 def pack(out):
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:

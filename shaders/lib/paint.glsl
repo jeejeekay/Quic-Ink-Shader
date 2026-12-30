@@ -14,15 +14,17 @@ struct Strokes {
 
 // at: where, in blocks. size: how many blocks the maps span, always the same, or strokes would change as
 // you walk. pixel: how many blocks one pixel covers there, for soft edges far off
-Strokes strokesAt(vec2 at, float size, float pixel, float time, vec4 phase) {
+Strokes strokesCut(vec2 at, float size, float pixel, vec4 level) {
     Strokes s;
     s.hills = texture(paint, at / size);
-    vec4 h = s.hills - (0.53 + 0.09 * sin(time * vec4(0.41, 0.33, 0.37, 0.29) + phase));
+    vec4 h = s.hills - level;
     float w = clamp(pixel * 9.0 / size, 0.002, 0.30);
     s.wet = smoothstep(-w, w, h);
     s.rim = s.wet * exp(-max(h, 0.0) / (0.022 + w)) * (0.022 / (0.022 + w * 0.6));
     return s;
 }
+
+Strokes strokesAt(vec2 at, float size, float pixel, float time, vec4 phase) { return strokesCut(at, size, pixel, strokeLevel(time, phase)); }
 
 Strokes blend(Strokes a, Strokes b, float t) {
     return Strokes(mix(a.hills, b.hills, t), mix(a.wet, b.wet, t), mix(a.rim, b.rim, t));

@@ -5,3 +5,6 @@
 vec2 paperAt(vec3 world) { return world.xz + world.y * PAPER; }
 // Moves the paint downhill: tops drift, sides run down, and both still fit together
 vec2 downhill(float time, float speed) { return PAPER * time * speed; }
+// At which height the maps are cut: it rises and falls slowly, so strokes spread and shrink. The same for
+// the whole picture: big surfaces work it out per corner
+vec4 strokeLevel(float time, vec4 phase) { return 0.53 + 0.09 * sin(time * vec4(0.41, 0.33, 0.37, 0.29) + phase); }
