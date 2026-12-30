@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Compiles every program without the game and tries the notes on a small scene.
+Oculus rewrites shaders before use; the parts that matter are imitated here (read from its 1.8.0
+source). It is a stand-in, not Oculus itself.   needs: pip install moderngl numpy; Mesa"""
+import pathlib, re, sys, itertools
+import moderngl, numpy as np
+S = pathlib.Path(__file__).resolve().parent.parent / 'shaders'
+def expand(path, opts, seen=()):
+    out = []
+    for line in (S / path.lstrip('/')).read_text().split('\n'):
+        m = re.match(r'\s*#include "(/[^"]+)"', line)
+        if m:
+            assert m[1] not in seen, f'{m[1]} includes itself'
+            out.append(expand(m[1], opts, (*seen, m[1])))
+        else:
+            m = re.match(r'#define (\w+)( \S+ // \[| *//|$)', line)
+            if m and m[1] in opts: line = '' if opts[m[1]] is False else f'#define {m[1]} ' + ('' if opts[m[1]] is True else str(opts[m[1]]))
+            out.append(line)
+    return '\n'.join(out)
+ATTR = '''in vec3 A_pos; in vec4 A_col; in vec2 A_uv; in vec2 A_lm; in vec3 A_n; uniform mat4 U_mv; uniform mat4 U_p;
+vec4 U_ft() { return (U_p * U_mv) * vec4(A_pos, 1.0); }'''
+SUB = {'gl_ModelViewMatrix': 'U_mv', 'gl_Vertex': 'vec4(A_pos, 1.0)', 'gl_Color': 'A_col', 'gl_Normal': 'A_n', 'gl_ProjectionMatrix': 'U_p', 'gl_MultiTexCoord0': 'vec4(A_uv, 0.0, 1.0)',
+       'gl_MultiTexCoord1': 'vec4(A_lm, 0.0, 1.0)', 'gl_TextureMatrix[0]': 'mat4(1.0)', 'gl_TextureMatrix[1]': 'mat4(1.0/256.0,0,0,0, 0,1.0/256.0,0,0, 0,0,1,0, 0.03125,0.03125,0,1)', 'ftransform()': 'U_ft()'}
+CREATE = '''void clrwl_computeFragment(vec4 s, out vec4 c, out vec2 l, out float ao, out vec4 o) { c = s; l = vec2(0.5); ao = 1.0; o = vec4(0.0); }'''
+def patch(src, name, stage):
+    if name == 'final' and stage == 'vsh': src = src.replace('ftransform()', 'vec4(A_pos.xy * 2.0 - 1.0, 0.0, 1.0)').replace('gl_MultiTexCoord0', 'vec4(A_pos, 1.0)')
+    for a, b in SUB.items(): src = src.replace(a, b)
+    head = '#version 410 core\n' + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
+    return src.replace('#version 330 compatibility', head, 1)
+def program(ctx, world, name, opts={}):
+    try: return ctx.program(*(patch(expand(f'world_{world}/{name}.{e}', opts), name, e) for e in ('vsh', 'fsh')))
+    except Exception as e: sys.exit(f'{world}/{name} {opts}: {e}')
+def put(p, **kw):
+    for k, v in kw.items():
+        if k in p: p[k].write(v) if isinstance(v, bytes) else setattr(p[k], 'value', v)
+def main():
+    ctx = moderngl.create_standalone_context(backend='egl'); n = 0
+    names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
+    for w in sorted(S.glob('world_*')):
+        for name in names:
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_FOAM': False}) if name in ('final', 'gbuffers_water') else ({},): program(ctx, w.name[6:], name, o); n += 1
+    print(n, 'programs compile')
+    # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
+    W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H
+    P = np.array([[f/asp,0,0,0],[0,f,0,0],[0,0,(far+near_)/(near_-far),2*far*near_/(near_-far)],[0,0,-1,0]], 'f4'); I = np.eye(4, dtype='f4')
+    m = lambda a: a.T.astype('f4').tobytes()
+    tex = [ctx.texture((W, H), 4, dtype=t) for t in ('f1', 'f2', 'f2')]; dep = ctx.depth_texture((W, H)); dep.compare_func = ''
+    white = ctx.texture((1, 1), 4, b'\xff' * 4)
+    fb = {k: ctx.framebuffer([tex[i] for i in k], dep) for k in ((0, 1), (0, 2), (0,), (0, 1, 2))}
+    fb[0, 1, 2].use(); ctx.clear(0, 0, 0, 0, depth=1.0); ctx.enable(moderngl.DEPTH_TEST); ctx.depth_func = '<='
+    D1 = []
+    def square(p, i, z, block=0, plain=False, to=(0, 1), alpha=1.):
+        # i: place in the row, 0 to 7
+        hw = z / f * asp; x0, x1 = (-1 + i / 4) * hw, (-1 + (i + 1) / 4) * hw; h = z / f
+        q = np.array([[x0,-h,-z],[x1,-h,-z],[x0,h,-z],[x1,h,-z]], 'f4')
+        d = {'A_pos': q, 'A_col': np.tile([1, 1, 1, alpha], (4, 1)), 'A_uv': np.full((4, 2), .5), 'A_lm': np.full((4, 2), 240.), 'A_n': np.tile([0, 1, 0], (4, 1)), 'mc_Entity': np.tile([block, 0, 0], (4, 1))}
+        put(p, U_mv=m(I), U_p=m(P), gbufferModelViewInverse=m(I), fogStart=900., fogEnd=1000., fogShape=1, fogColor=(0, 0, 0), viewWidth=W, viewHeight=H, gbufferProjection=m(P), gbufferProjectionInverse=m(np.linalg.inv(P)), depthtex1=1, gtexture=0, lightmap=0)
+        content = [(ctx.buffer(v.astype('f4').tobytes()), f'{v.shape[1]}f', k) for k, v in d.items() if k in p]
+        white.use(0); D1 and D1[0].use(1); fb[to].use(); ctx.vertex_array(p, content).render(moderngl.TRIANGLE_STRIP)
+    T = {k: program(ctx, 'overworld', v, {'TEST_VIEW': 1}) for k, v in dict(solid='gbuffers_terrain_solid', water='gbuffers_water', eyes='gbuffers_spidereyes', create='clrwl_gbuffers').items()}
+    mob = ctx.program('#version 410 core\n' + ATTR + 'void main(){gl_Position=U_ft();}', '#version 410 core\nout vec4 c;void main(){c=vec4(1);}')
+    square(T['solid'], 0, 40); square(T['solid'], 1, 40, 10010)         # block, glowing block
+    square(T['solid'], 2, 40, 10010); square(mob, 2, 38, to=(0,))       # mob in front of a glowing block
+    square(mob, 3, 40, to=(0,)); put(T['eyes'], alphaTestRef=0.0001); ctx.enable(moderngl.BLEND); ctx.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+    square(T['eyes'], 3, 40); ctx.disable(moderngl.BLEND)               # eyes on a mob
+    square(T['create'], 4, 300)                                         # Create, far away
+    d1 = dep.read(); dep1 = ctx.depth_texture((W, H), d1); dep1.compare_func = ''; D1.append(dep1)
+    square(T['water'], 5, 40, 10001, to=(0, 2))                         # water over nothing
+    square(T['water'], 6, 40, 5, to=(0, 2))                             # glass over nothing
+    fin = program(ctx, 'overworld', 'final', {'TEST_VIEW': 1}); out = ctx.texture((W, H), 4); fo = ctx.framebuffer([out]); fo.use(); ctx.disable(moderngl.DEPTH_TEST)
+    for i, (k, t) in enumerate(dict(colortex0=tex[0], colortex4=tex[1], colortex5=tex[2], depthtex0=dep, depthtex1=dep1).items()): t.use(i); put(fin, **{k: i})
+    put(fin, gbufferProjectionInverse=m(np.linalg.inv(P)))
+    ctx.vertex_array(fin, [(ctx.buffer(np.array([[0,0,0],[1,0,0],[0,1,0],[1,1,0]], 'f4').tobytes()), '3f', 'A_pos')]).render(moderngl.TRIANGLE_STRIP)
+    px = np.frombuffer(out.read(), 'u1').reshape(H, W, 4)[H // 2, 10::20, :3].astype(int)
+    want = dict(block=lambda c: c.min() > 200, glow=lambda c: c[0] > 200 and c[2] < 60, mob=lambda c: c[0] > 200 and c[1] < 90 and c[2] > 150, eyes=lambda c: c[0] > 200 and c[2] < 60,
+                create=lambda c: c[1] > 200 and c[0] < 120, water=lambda c: c[2] > 110 and c[0] < 60, glass=lambda c: c.min() > 100, sky=lambda c: c.max() < 40)
+    bad = [f'{k} {tuple(c)}' for (k, ok), c in zip(want.items(), px) if not ok(c)]
+    print('notes on the test scene:', 'all right' if not bad else 'WRONG ' + ', '.join(bad)); sys.exit(bool(bad))
+if __name__ == '__main__': main()

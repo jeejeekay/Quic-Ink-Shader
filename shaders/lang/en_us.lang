@@ -1,0 +1,37 @@
+screen.WATER_SCREEN=Water
+screen.DITHER_SCREEN=Stipple
+
+option.WATER=Ink water
+option.WATER.comment=Turquoise over a bright floor, deeper and darker, and a veil that hides what sinks. Off: the water of the game.
+option.WATER_FOAM=Foam at the shore
+option.WATER_FOAM.comment=A white line where the water meets the land.
+option.VEIL_START=Veil starts at
+option.VEIL_START.comment=How many blocks below the surface things begin to fade.
+option.VEIL_END=Gone at
+option.VEIL_END.comment=How many blocks below the surface things are gone for good. Should be more than the start.
+option.DIVE_SIGHT=Sight under water
+option.DIVE_SIGHT.comment=How many blocks you can see while diving.
+option.WATER_BIOME=Biome colour
+option.WATER_BIOME.comment=How much of the biome's own water colour is mixed in. 0: only the ink colours. An unusual colour, like that of a toxic cave, always shows.
+option.WATER_SHINE=Shine
+option.WATER_SHINE.comment=The sky in the water, light on the ripples and the path of the sun or moon. 0 is a little faster.
+option.DITHER_SIZE=Dot size
+option.DITHER_SIZE.comment=How many pixels wide each dot is.
+option.DITHER_SOFT=Dot softness
+option.DITHER_SOFT.comment=Soft dots blend into each other, hard ones are plain on or off.
+option.DITHER_CLEAN=No lone dots
+option.DITHER_CLEAN.comment=The thin ends of a fade draw no dots at all. Higher: cleaner. 0: dots everywhere.
+suffix.VEIL_START= blocks
+suffix.VEIL_END= blocks
+suffix.DIVE_SIGHT= blocks
+suffix.WATER_BIOME= %
+suffix.WATER_SHINE= %
+suffix.DITHER_SIZE= px
+suffix.DITHER_SOFT= %
+suffix.DITHER_CLEAN= %
+
+option.TEST_VIEW=Test view
+option.TEST_VIEW.comment=For checking the pack, not for playing. What it knows: grey blocks, green Create, pink mobs and everything else, yellow glow, blue water. Distance: light near, dark far.
+value.TEST_VIEW.0=Off
+value.TEST_VIEW.1=What it knows
+value.TEST_VIEW.2=Distance
