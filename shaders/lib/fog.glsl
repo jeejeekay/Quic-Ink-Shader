@@ -1,9 +1,5 @@
 // The game's own fog, as in Minecraft 1.20.1. Quicreate, Alex's Caves and Ad Astra change it, so it
 // is always read, never replaced.
-uniform vec3 fogColor;
-uniform float fogStart;
-uniform float fogEnd;
-uniform int fogShape;
 
 // pos: seen from the camera, not turned with it
 float fogDistance(vec3 pos) {
@@ -17,26 +13,71 @@ float fogDistance(vec3 pos) {
 #endif
 #ifdef PAINTED_SKY
 #include "/lib/palette.glsl"
-uniform float sunAngle;
-uniform float rainStrength;
-uniform float blindness;
-uniform float darknessFactor;
-uniform int isEyeInWater;
-uniform ivec2 eyeBrightnessSmooth;
 // The far haze is the painted sky's colour, or there would be a seam. Thick fog (caves, blindness, what
 // other mods do) keeps the game's
 vec3 fogTone(vec3 pos) {
     float own = smoothstep(70.0, 110.0, fogEnd) * smoothstep(20.0, 120.0, float(eyeBrightnessSmooth.y)) * (isEyeInWater == 0 ? 1.0 : 0.0) * (1.0 - blindness) * (1.0 - darknessFactor);
-    return mix(fogColor, skyTone(normalize(pos), sunAngle, rainStrength), own);
+    return mix(fogColor, skyTone(lifted(normalize(pos), horizonDip()), sunAngle, rainStrength), own);
 }
+#elif defined WORLD_VENUS
+#include "/lib/palette.glsl"
+#include "/lib/airs.glsl"
+#ifndef PLAIN_FOG // (Create's parts can't read our pictures)
+#include "/lib/dome.glsl"
+#include "/lib/paint.glsl"
+#endif
+// Venus: the game's fog goes black with the night. Here it is banks of sulphur that glow by themselves and
+// roll past. rgb the colour, a the hills that shape the banks
+vec4 murk(vec3 dir) {
+    vec3 when, c0, c1, c2, c3, cloudy, dusk;
+    airColors(sunAngle, when, c0, c1, c2, c3, cloudy, dusk);
+    vec3 pale = THREE(0xffe6a4, 0xffc070, 0xc8743c), gold = THREE(0xf6bc5c, 0xf08a48, 0x994a34), rust = THREE(0xd98a40, 0xb8503e, 0x6a3038);
+#ifdef PLAIN_FOG
+    vec4 h = vec4(0.5);
+    vec3 c = gold;
+#else
+    vec4 h = domeAt(drifting(dir * vec3(1.0, 2.6, 1.0), frameTimeCounter * 0.012));
+    float edge, v = washesSoft(0.50 - dir.y * 0.45 + (h.x - 0.5) * 0.70 + (h.z - 0.5) * 0.25, 5.0, 0.07, edge);
+    vec3 c = ramp4(pale, mix(pale, gold, 0.7), gold, rust, v) * (1.0 - 0.10 * edge);
+    c = mix(c, HEX(0xd8cc60) * dot(when, vec3(1.0, 0.8, 0.5)), smoothstep(0.72, 0.76, h.y) * 0.22); // acid
+#endif
+    vec3 sun = sunAt(sunAngle);
+    sun.x = -sun.x; // runs backwards
+    float to = max(dot(dir, sun), 0.0);
+    c = mix(c, vec3(1.0, 0.94, 0.72), to * to * to * to * 0.45 * (1.0 - when.z));
+    // dimmer in caves, and other fogs win: water, lava, blindness
+    c *= 0.30 + 0.70 * smoothstep(0.0, 140.0, float(eyeBrightnessSmooth.y));
+    return vec4(mix(c, fogColor, max(isEyeInWater == 0 ? 0.0 : 1.0, max(blindness, darknessFactor))), h.y);
+}
+vec3 fogTone(vec3 pos) { return murk(normalize(pos)).rgb; }
 #else
 vec3 fogTone(vec3 pos) { return fogColor; }
 #endif
 
+// From high up the land fades much sooner, so that it melts into the haze instead of ending in a ring
+float fogBegin() {
+#ifdef CURVED
+    return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, cameraPosition.y - GROUND));
+#else
+    return fogStart;
+#endif
+}
+
 vec3 gameFog(vec3 color, float dist, vec3 pos) {
-    return dist <= fogStart ? color : mix(color, fogTone(pos), dist < fogEnd ? smoothstep(fogStart, fogEnd, dist) : 1.0);
+    float begin = fogBegin();
+    if (dist <= begin) return color;
+    float much = dist < fogEnd ? smoothstep(begin, fogEnd, dist) : 1.0;
+#if defined WORLD_VENUS && !defined PLAIN_FOG
+    // in veils, one behind the other, with wandering edges
+    vec4 fog = murk(normalize(pos));
+    float edge, veils = washesSoft(much + (fog.a - 0.5) * much * (1.0 - much) * 1.6, 5.0, 0.10, edge);
+    return mix(color, fog.rgb * (1.0 - 0.10 * edge * (1.0 - much)), mix(much, veils, 0.8 * (1.0 - much * much)));
+#else
+    return mix(color, fogTone(pos), much);
+#endif
 }
 
 float gameFogFade(float dist) {
-    return dist <= fogStart ? 1.0 : dist >= fogEnd ? 0.0 : 1.0 - smoothstep(fogStart, fogEnd, dist);
+    float begin = fogBegin();
+    return dist <= begin ? 1.0 : dist >= fogEnd ? 0.0 : 1.0 - smoothstep(begin, fogEnd, dist);
 }

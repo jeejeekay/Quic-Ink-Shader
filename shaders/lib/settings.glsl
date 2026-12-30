@@ -15,8 +15,9 @@
 // ---- Sky
 #define SKY // Painted skies: the overworld, the Moon, the orbits
 #define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
-#define CLOUDS // Greyed brush strokes for clouds. Need the painted sky
+#define CLOUDS // Coloured brush strokes for clouds. Need the painted sky
 #define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]
+#define CURVE 32 // [0 16 24 32 40 48 64 96 128]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 
 // ---- Glow
@@ -25,6 +26,7 @@
 #define GLOW_STRENGTH 250 // [25 50 75 100 125 150 200 250 300]
 #define GLOW_WIDTH 100 // [0 25 50 75 100 125 150 200]
 #define GLOW_LIFE 100 // [0 25 50 75 100 125 150 200]
+#define HELD_LIGHT // A torch in the hand lights the way
 #define LAVA // Lava that flows and breathes
 
 // ---- For checking the pack

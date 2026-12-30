@@ -6,12 +6,9 @@
 #endif
 
 #ifdef VSH
+#include "/lib/held.glsl"
 in vec3 mc_Entity;
-uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
-uniform vec3 cameraPosition;
-uniform float frameTimeCounter;
-uniform float sunAngle;
 #include "/lib/palette.glsl"
 #include "/lib/paper.glsl"
 
@@ -20,6 +17,7 @@ flat out vec3 ink;
 flat out vec3 accent;
 flat out vec3 lightest;
 out vec2 place;
+out vec3 onDome;
 out vec2 texcoord;
 out vec2 lmcoord;
 out vec4 tint;
@@ -33,9 +31,12 @@ void main() {
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = gl_Color;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
-    viewDist = -view.z;
     vec3 normal = gl_Normal * mat3(gbufferModelView), world = seenPos + cameraPosition;
-    place = paperAt(world);
+    place = lavaFlow(paperAt(world) * 3.0, frameTimeCounter);
+    onDome = world;
+    lmcoord.x = withHeld(lmcoord.x, seenPos);
+    bendWorld(seenPos, view, gl_Position);
+    viewDist = -view.z;
     // Water in tanks and pipes: only its colour gives it away, the game's 3f76e4 however shaded
     vec3 pure = tint.rgb / max(max(tint.r, tint.g), max(tint.b, 0.01));
     fluid = distance(pure, vec3(0.276, 0.518, 1.0)) < 0.05 ? 1 : 0;
@@ -45,7 +46,7 @@ void main() {
         vec4 time = timeOfDay(sunAngle);
         vec3 c0, c2, c3, other;
         waterColors(time, c0, ink, c2, c3);
-        ink = mix(ink, c2, 0.35);
+        ink = mix(mix(ink, c2, 0.35), vec3(0.24, 0.66, 0.84), 0.40); // a tank is a lamp for its own colour, by night too
         waterAccents(time, other, accent);
         lightest = lightColor(time);
     }
@@ -66,9 +67,10 @@ void main() {
 #ifdef FSH
 #include "/lib/fog.glsl"
 #include "/lib/glow.glsl"
-uniform float frameTimeCounter;
 #include "/lib/paint.glsl"
+#include "/lib/palette.glsl"
 #include "/lib/lava.glsl"
+#include "/lib/dome.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 uniform vec4 entityColor;
@@ -79,6 +81,7 @@ flat in vec3 ink;
 flat in vec3 accent;
 flat in vec3 lightest;
 in vec2 place;
+in vec3 onDome;
 in vec2 texcoord;
 in vec2 lmcoord;
 in vec4 tint;
@@ -102,20 +105,22 @@ void main() {
     vec3 shine = color.rgb * glow;
 #ifdef WATER
     if (fluid == 1) { // the same paint as the sea, in small
+        // Every place in the room has its place on the dome, so strokes run on round every edge and corner,
+        // top, sides and the far side seen through the glass, and never lie squashed on one of them
         float time = frameTimeCounter;
-        vec2 sway = vec2(sin(place.y * 5.0 + time * 1.3), sin(place.x * 4.0 - time * 1.1)) * 0.05;
-        float pixel = length(fwidth(place));
-        Strokes big = strokesAt(place + sway + downhill(time, 0.05), 5.0, pixel, time * 1.5, vec4(0.0, 2.0, 4.0, 1.0));
-        Strokes small = strokesAt((place + sway + downhill(time, 0.09)).yx, 2.6, pixel, time * 2.0, vec4(3.0, 0.5, 5.0, 2.0));
-        float thick = thickness(big, small, 1.1 * float(WATER_WASH) * 0.01, 0.7);
-        color.rgb = glaze(mix(ink, accent, big.wet.y * 0.35), thick);
-        float lift = smoothstep(0.80, 0.83, small.hills.w);
-        color = vec4(mix(color.rgb, lightest, lift * 0.55), clamp(0.55 + 0.22 * thick, 0.0, 0.92));
+        vec3 at = onDome * 1.7 + vec3(sin(onDome.y * 2.1 + time * 0.9) * 0.10, time * 0.24, sin(onDome.x * 1.8 - time * 0.8) * 0.10);
+        vec4 hills = domeAt(vec3(cos(at.x), cos(at.y + 1.0), 1.55 + cos(at.z + 2.0)));
+        float soft = clamp(viewDist * 0.0025, 0.012, 0.20);
+        Strokes big = strokesOf(hills, strokeLevel(time * 1.2, vec4(0.0, 2.0, 4.0, 1.0)), soft), small = strokesOf(hills.wzxy, vec4(0.74, 0.70, 0.78, 0.80), soft);
+        float thick = thickness(big, small, 1.1 * float(WATER_WASH) * 0.01, 0.9);
+        color.rgb = glazeFast(mix(ink, accent, big.wet.y * 0.45), thick);
+        float lift = smoothstep(0.88 - soft, 0.88 + soft, hills.z);
+        color = vec4(mix(color.rgb, lightest, lift * 0.55), clamp(0.66 + 0.20 * thick, 0.0, 0.94));
     }
 #endif
 #ifdef LAVA
     if (lmcoord.x > 0.955 && pure.r > 0.6 && pure.b < pure.r * 0.45 && color.a > 0.9 && fluid == 0) {
-        color.rgb = liveLava(pure, place * 3.0, length(seenPos), shine);
+        color.rgb = liveLava(pure, place, length(seenPos), shine);
         glow = 1.0;
         color.rgb = mix(color.rgb, vec3(1.0, 0.55, 0.14), 0.25) * mix(1.0, shade, 0.35); // small and under glass: keep it bright
     }

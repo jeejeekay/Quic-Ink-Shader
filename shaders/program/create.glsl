@@ -1,4 +1,5 @@
 // Create's moving parts, through Colorwheel.
+#define PLAIN_FOG
 #include "/lib/common.glsl"
 
 #ifdef VSH
@@ -12,6 +13,7 @@ void main() {
     gl_Position = ftransform();
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
+    bendWorld(seenPos, view, gl_Position);
     viewDist = -view.z;
 }
 #endif
@@ -19,6 +21,7 @@ void main() {
 #ifdef FSH
 #include "/lib/fog.glsl"
 #include "/lib/glow.glsl"
+#include "/lib/held.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 
@@ -40,7 +43,7 @@ void main() {
     color.rgb = mix(color.rgb, overlay.rgb, overlay.a);
     float glow = selfLit(light.x, color.rgb), dist = fogDistance(seenPos);
     outGlow = vec4(color.rgb * glow * gameFogFade(dist), color.a);
-    color.rgb *= texture(lightmap, light).rgb;
+    color.rgb *= texture(lightmap, vec2(withHeld(light.x, seenPos), light.y)).rgb;
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
     outNote = vec4(glow, KIND_CREATE, viewDist, dot(color.rgb, vec3(0.33)));

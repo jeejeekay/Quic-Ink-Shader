@@ -3,7 +3,6 @@
 #include "/lib/palette.glsl"
 
 #ifdef VSH
-uniform float sunAngle;
 out vec2 uv;
 flat out vec3 water0;
 flat out vec3 water1;
@@ -19,6 +18,7 @@ void main() {
 #ifdef FSH
 uniform sampler2D colortex0;
 #include "/lib/paint.glsl"
+#include "/lib/dome.glsl"
 in vec2 uv;
 flat in vec3 water0;
 flat in vec3 water1;
@@ -30,11 +30,6 @@ uniform sampler2D depthtex0; // with see-through blocks
 uniform sampler2D ripples;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
-uniform int isEyeInWater;
-uniform float frameTimeCounter;
-uniform ivec2 eyeBrightnessSmooth;
-uniform float blindness;
-uniform float darknessFactor;
 uniform float nightVision;
 
 // The sea from inside: what is far off is gone. This pass runs anyway, so it costs nothing on land.
@@ -49,13 +44,14 @@ vec3 dive(vec3 color) {
     // brighter upward, dark below, with shafts of light
     vec2 side = dir.xz / max(length(dir.xz), 0.001); // on a circle, so that it closes without a seam
     float shaft = texture(ripples, side * 0.8 + vec2(0.0, up * 0.0012)).b * 0.6 + texture(ripples, side * 1.4 + vec2(0.61, up * -0.001)).b * 0.5;
-    shaft = smoothstep(0.55, 0.85, shaft) * smoothstep(-22.0, 38.0, up);
+    shaft = smoothstep(0.55, 0.85, shaft) * smoothstep(-22.0, 38.0, up) * (1.0 - smoothstep(0.85, 0.99, abs(dir.y)));
     float time = frameTimeCounter, edge;
-    Strokes big = strokesAt(side * 15.0 + vec2(time * 0.10, up * 0.34 - time * 0.14), 38.0, 0.02, time, vec4(0.0, 2.0, 4.0, 1.0));
-    Strokes small = strokesAt(side.yx * 11.0 + vec2(up * 0.22 + time * 0.12, 0.0), 15.0, 0.02, time, vec4(3.0, 0.5, 5.0, 2.0));
+    // strokes on the inside of a ball: they had a point straight below where all of them ran together
+    Strokes big = strokesOf(domeAt(drifting(dir, time * 0.010)), strokeLevel(time, vec4(0.0, 2.0, 4.0, 1.0)), 0.014);
+    Strokes small = strokesOf(big.hills.wzxy, vec4(0.76, 0.70, 0.78, 0.80), 0.014);
     const float wet = float(WATER_WASH) * 0.01;
     float t = washes(0.58 - up / 66.0 - shaft * 0.2 + (big.hills.z - 0.5) * 0.35 * wet, 6.0, edge);
-    vec3 ink = glaze(ramp4(water0, water1, water2, water3, t), thickness(big, small, 0.75 * wet, 1.0) + edge * 0.35 * wet) + grain(gl_FragCoord.xy);
+    vec3 ink = glazeFast(ramp4(water0, water1, water2, water3, t), thickness(big, small, 0.75 * wet, 1.0) + edge * 0.35 * wet) + grain(gl_FragCoord.xy);
     float open = max(smoothstep(0.0, 200.0, float(eyeBrightnessSmooth.y)), nightVision * 0.7);
     ink *= (0.10 + 0.90 * open) * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor);
     return mix(color, ink, smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), dist));

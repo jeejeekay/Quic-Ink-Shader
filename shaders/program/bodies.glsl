@@ -21,8 +21,6 @@ void main() {
 #ifdef FSH
 #include "/lib/paint.glsl"
 uniform sampler2D gtexture;
-uniform float sunAngle;
-uniform float frameTimeCounter;
 in vec3 ray;
 in vec2 texcoord;
 in vec4 tint;

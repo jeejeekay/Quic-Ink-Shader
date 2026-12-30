@@ -26,6 +26,26 @@ def paint(n=512):
         fine = fbm2(n, 12, 3, s + 30); ran = np.clip(fbm2(n, 3, 2, s + 40) * 2.2 + .35, 0, 1)
         out.append(flat(a + fine * (.03 + .13 * ran)))
     return np.stack(out, -1)
+def dome(n=1024):
+    """The same kind of maps wrapped round a ball: an octahedron folded flat, one pixel of rim that repeats
+    what is across the fold"""
+    p = ((np.arange(n) + .5) / n - .5) / (.5 - 1 / n); X, Z = np.meshgrid(p, p)
+    for _ in range(2): # over the rim: on the far side
+        o = np.abs(X) > 1; X, Z = np.where(o, np.sign(X) * 2 - X, X), np.where(o, -Z, Z)
+        o = np.abs(Z) > 1; X, Z = np.where(o, -X, X), np.where(o, np.sign(Z) * 2 - Z, Z)
+    Y = 1 - np.abs(X) - np.abs(Z); b = Y < 0
+    x, z = np.where(b, (1 - np.abs(Z)) * np.where(X < 0, -1, 1), X), np.where(b, (1 - np.abs(X)) * np.where(Z < 0, -1, 1), Z)
+    d = np.stack([x, Y, z]); d /= np.linalg.norm(d, axis=0); out = []
+    def noise(q, f, o, seed): # smooth hills in space, seen on the ball
+        s = 0
+        for k in range(o):
+            g = R(seed + k).normal(size=(16, 16, 16)); s = s + map_coordinates(g, [c * f * 2 ** k + 8 + .37 * k for c in q], order=3, mode='grid-wrap') * .5 ** k
+        return s
+    for k, f in enumerate((1.7, 1.9, 2.3, 2.8)):
+        s = 500 + 40 * k; push = np.stack([noise(d, 3.1, 3, s + 5 * j) for j in range(3)]); q = d + push * .085
+        ran = np.clip(noise(d, 2, 1, s + 20) * .5 + .4, 0, 1)
+        out.append(flat(noise(q, f, 2, s + 25) + noise(d, 9, 2, s + 30) * (.03 + .16 * ran)))
+    return np.stack(out, -1)
 def paper(n=256):
     """The grain of cold-pressed paper: soft bumps, no dots"""
     a = fbm2(n, 24, 3, 900) + .5 * fbm2(n, 9, 2, 910); return flat(a) * .7 + .15
@@ -34,4 +54,5 @@ if __name__ == '__main__':
     r = ripples(); r[..., 3] = paper()
     Image.fromarray(b(r), 'RGBA').save(OUT / 'ripples.png', optimize=True)
     Image.fromarray(b(paint()), 'RGBA').save(OUT / 'paint.png', optimize=True)
-    for f in ('ripples', 'paint'): (OUT / f'{f}.png.mcmeta').write_text('{"texture":{"blur":true,"clamp":false}}\n')
+    Image.fromarray(b(dome()), 'RGBA').save(OUT / 'dome.png', optimize=True)
+    for f in ('ripples', 'paint', 'dome'): (OUT / f'{f}.png.mcmeta').write_text('{"texture":{"blur":true,"clamp":false}}\n')

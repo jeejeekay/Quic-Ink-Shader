@@ -1,3 +1,5 @@
+#ifndef AIRS_GLSL
+#define AIRS_GLSL 1
 // The air of each planet, seen from the ground: colours from the horizon up, by day, with a low sun, at night.
 #if defined WORLD_MARS
 #define AIR_CLOUDS 0.22
@@ -39,3 +41,4 @@ void airColors(float angle, out vec3 when, out vec3 c0, out vec3 c1, out vec3 c2
     cloudy = THREE(0xffffff, 0xffe4f0, 0x4a6484); dusk = HEX(0xffe2b8);
 #endif
 }
+#endif

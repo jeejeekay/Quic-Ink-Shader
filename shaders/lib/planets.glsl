@@ -78,12 +78,14 @@ vec3 planet(int who, vec3 n, float day, float pixel) {
     float pix = pixel * 1.2;
     Strokes big = strokesAt(at, 2.5, pix, time * 0.05, vec4(0.0, 2.0, 4.0, 1.0));
     Strokes small = strokesAt(at.yx, 1.0, pix, time * 0.05, vec4(3.0, 0.5, 5.0, 2.0));
-    float w = 0.012 + pix * 3.0, edge = 0.0, thick = 0.0, cloudy = 0.0;
+    float w = 0.012 + pix * 3.0, edge = 0.0, thick = 0.0, cloudy = 0.0, towns = 0.0;
     vec3 c;
 
     if (who == EARTH || who == GLACIO) {
         bool ice = who == GLACIO;
-        float land = big.hills.x * 0.66 + small.hills.y * 0.34 - (ice ? 0.47 : 0.55);
+        // Earth is all islands, as in the pack: small ones in chains and swarms, with shallows round them
+        vec4 isles = texture(paint, at * 2.4);
+        float land = ice ? big.hills.x * 0.66 + small.hills.y * 0.34 - 0.47 : (isles.x * 0.6 + isles.z * 0.4 - 0.71) * 0.55 + (small.hills.y - 0.5) * 0.17 + (big.hills.x - 0.5) * 0.10;
         float sea = washesSoft(0.75 - smoothstep(-0.22, 0.0, land) * 0.75 + (big.hills.z - 0.5) * 0.25, 4.0, 0.06, edge);
         c = ice ? ramp4(HEX(0x9fe0e6), HEX(0x4fa8c8), HEX(0x2f74ac), HEX(0x2a4c8c), sea) : ramp4(HEX(0x8fe0d8), HEX(0x3fb0c8), HEX(0x2478b4), HEX(0x1d4c94), sea);
         float ground = washesSoft(small.hills.z * 0.5 + big.hills.w * 0.5, 4.0, 0.06, edge);
@@ -93,7 +95,8 @@ vec3 planet(int who, vec3 n, float day, float pixel) {
         if (ice) c = mix(c, HEX(0x5f6fc4), smoothstep(0.016 + w, 0.0, abs(small.hills.x - 0.5)) * isLand * 0.7); // crevasses
         float pole = abs(n.y) + (small.hills.w - 0.5) * 0.16 - 0.86;
         c = mix(c, HEX(0xf6fbfb), smoothstep(-w, w, pole));
-        cloudy = ice ? 0.55 : 0.85;
+        cloudy = ice ? 0.55 : 0.62;
+        towns = ice ? 0.0 : smoothstep(0.0, 0.02, land);
     } else if (who == VENUS || who == VICINUS) {
         // bands of cloud that drag each other along
         float band = q.y * 2.3 + (big.hills.x - 0.5) * 1.5 + (small.hills.y - 0.5) * 0.45;
@@ -130,7 +133,7 @@ vec3 planet(int who, vec3 n, float day, float pixel) {
     // day and night, with a border like a wash; on the dark side the paint lies thick and blue
     float border, light = washesSoft(smoothstep(-0.20, 0.50, day + (big.hills.z - 0.5) * 0.12), 5.0, 0.16, border);
     vec3 dark = glaze(c, 2.1) * vec3(0.16, 0.20, 0.36) + vec3(0.010, 0.014, 0.034);
-    if (who == EARTH) dark += HEX(0xffc06a) * smoothstep(0.70, 0.85, texture(paint, at * 3.1).x) * smoothstep(0.0, 0.03, big.hills.x * 0.66 + small.hills.y * 0.34 - 0.55) * smoothstep(0.55, 0.7, small.hills.x) * 0.8; // lights of towns
+    if (who == EARTH) dark += HEX(0xffc06a) * smoothstep(0.62, 0.80, texture(paint, at * 3.1).x) * towns * 0.8; // lights of towns
     c = mix(dark, c, light);
     // the air at the edge, and the pigment that gathers there
     vec4 air = airOf(who);

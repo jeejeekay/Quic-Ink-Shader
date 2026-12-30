@@ -40,3 +40,22 @@ bool near(float a, float b) { return abs(a - b) < 0.5; }
 
 // a note's distance fits the depth picture (half floats are good to about 0.1 %)
 bool sameSpot(float note, float real) { return note > 0.0 && abs(note - real) < 0.02 + 0.005 * real; }
+
+// What many files want to know from the game, in one place
+uniform vec3 fogColor;
+uniform float fogStart;
+uniform float fogEnd;
+uniform int fogShape;
+uniform float far;
+uniform vec3 cameraPosition;
+uniform float frameTimeCounter;
+uniform float sunAngle;
+uniform float rainStrength;
+uniform mat4 gbufferModelView;
+uniform mat4 gbufferProjection;
+uniform float blindness;
+uniform float darknessFactor;
+uniform int isEyeInWater;
+uniform ivec2 eyeBrightnessSmooth;
+
+#include "/lib/curve.glsl"

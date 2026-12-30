@@ -12,9 +12,9 @@ out vec3 ray;
 out vec4 tint;
 out vec3 star;
 flat out int kind; // 1 the disc, 2 a star, 3 the fan
+flat out float dip;
 #ifdef AIR
 #include "/lib/airs.glsl"
-uniform float sunAngle;
 flat out vec3 c0;
 flat out vec3 c1;
 flat out vec3 c2;
@@ -27,6 +27,7 @@ void main() {
 #ifdef AIR
     airColors(sunAngle, when, c0, c1, c2, c3, cloudy, dusk);
 #endif
+    dip = horizonDip();
     tint = gl_Color;
     ray = vec3(0.0);
     star = floor(gl_Vertex.xyz * 0.5);
@@ -45,22 +46,20 @@ void main() {
 
 #ifdef FSH
 #include "/lib/paint.glsl"
-uniform vec3 fogColor;
-uniform float blindness;
-uniform float darknessFactor;
-uniform float frameTimeCounter;
+#ifdef WORLD_VENUS
+#include "/lib/fog.glsl"
+#endif
 in vec3 ray;
 in vec4 tint;
 in vec3 star;
 flat in int kind;
+flat in float dip;
 
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outColor;
 
 #ifdef AIR
 #include "/lib/airs.glsl"
-uniform float sunAngle;
-uniform float fogEnd;
 flat in vec3 c0;
 flat in vec3 c1;
 flat in vec3 c2;
@@ -125,12 +124,17 @@ void main() {
     vec3 dir = normalize(ray);
 #ifdef AIR
     // the game's haze at the horizon stays, and thick fog hides it all (sandstorms, Venus)
-    vec3 color = mix(fogColor, airSky(dir), smoothstep(-0.01, 0.20, dir.y) * smoothstep(40.0, 100.0, fogEnd));
+    vec3 seen = lifted(dir, dip);
+#ifdef WORLD_VENUS
+    vec3 color = mix(murk(dir).rgb, airSky(seen), smoothstep(0.06, 0.45, seen.y) * 0.85);
+#else
+    vec3 color = seen.y < 0.0 ? fogColor : mix(fogColor, airSky(seen), smoothstep(-0.01, 0.20, seen.y) * smoothstep(40.0, 100.0, fogEnd));
+#endif
 #else
     vec3 color = nebula(dir);
 #endif
 #ifdef WORLD_MOON
-    color = mix(fogColor, color, smoothstep(-0.02, 0.16, dir.y)); // where the ground fades out
+    color = mix(fogColor, color, smoothstep(-0.02, 0.16, lifted(dir, dip).y)); // where the ground fades out
 #endif
     outColor = vec4(color * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor) + grain(gl_FragCoord.xy), 1.0);
 }

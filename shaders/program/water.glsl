@@ -4,13 +4,12 @@
 #include "/lib/common.glsl"
 
 #ifdef VSH
+#include "/lib/held.glsl"
 #include "/lib/palette.glsl"
 #include "/lib/paper.glsl"
 in vec3 mc_Entity;
 uniform mat4 gbufferModelViewInverse;
-uniform float sunAngle;
 uniform vec3 sunPosition;
-uniform float rainStrength;
 
 out vec2 texcoord;
 out vec2 lmcoord;
@@ -35,8 +34,6 @@ flat out vec3 sky3;
 flat out vec4 levelBig;
 flat out vec4 levelSmall;
 flat out float lampUp;
-uniform vec3 cameraPosition;
-uniform float frameTimeCounter;
 
 void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
@@ -45,9 +42,11 @@ void main() {
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = gl_Color;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
-    viewDist = -view.z;
     upward = gl_Normal.y;
     place = paperAt(seenPos + cameraPosition);
+    lmcoord.x = withHeld(lmcoord.x, seenPos);
+    bendWorld(seenPos, view, gl_Position);
+    viewDist = -view.z;
     blockId = int(mc_Entity.x + 0.5);
 
     // the same for the whole sea, so worked out per corner and not per pixel
@@ -62,7 +61,7 @@ void main() {
         waterColors(time, water0, water1, water2, water3);
         lightest = lightColor(time);
         levelBig = strokeLevel(frameTimeCounter, vec4(0.0, 2.0, 4.0, 1.0));
-        levelSmall = strokeLevel(frameTimeCounter * 1.4, vec4(3.0, 0.5, 5.0, 2.0));
+        levelSmall = strokeLevel(frameTimeCounter, vec4(3.0, 0.5, 5.0, 2.0)) + 0.20;
         lampUp = smoothstep(-0.02, 0.10, toLight.y) * (1.0 - rainStrength);
         waterAccents(time, accentA, accentB);
         skyColors(time, sky0, sky1, sky2, sky3);
@@ -96,8 +95,6 @@ void main() {
 #include "/lib/fog.glsl"
 #ifndef PAINTED_SKY
 #include "/lib/palette.glsl"
-uniform float rainStrength;
-uniform int isEyeInWater;
 #endif
 #include "/lib/paint.glsl"
 uniform sampler2D gtexture;
@@ -106,13 +103,9 @@ uniform sampler2D ripples; // r, g slope, b height of the ripples; a the grain o
 uniform sampler2D depthtex1; // everything solid
 uniform sampler2D colortex4;
 uniform mat4 gbufferModelViewInverse;
-uniform mat4 gbufferProjectionInverse;
-uniform vec3 cameraPosition;
 uniform vec3 skyColor;
-uniform float frameTimeCounter;
 uniform float viewWidth;
 uniform float viewHeight;
-uniform mat4 gbufferProjection;
 
 in vec2 texcoord;
 in vec2 lmcoord;
@@ -149,23 +142,26 @@ layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outGlow;
 
 #ifdef WATER_EDGE
-// Is there a block at this place, seen from the camera? 1 yes, 0 no, -1 can't be told (off the screen or
-// behind the hand). Its pixel then shows something a little nearer than the place itself
+// Is there a block at this place, seen from the camera? 1 yes, 0 no, -1 can't be told: off the screen, or
+// something stands in front (the hand, a mob, a cogwheel). Its pixel then shows something a little nearer
+// than the place itself
 float blockAt(vec3 pos) {
     vec3 view = pos * mat3(gbufferModelViewInverse); // (turned back; the walk's bobbing is small enough to leave out)
     vec2 at = vec2(gbufferProjection[0][0] * view.x, gbufferProjection[1][1] * view.y) / -view.z * 0.5 + 0.5;
     if (view.z > -0.3 || at != clamp(at, 0.002, 0.998)) return -1.0;
     float seen = gbufferProjection[3][2] / (texture(depthtex1, at).r * 2.0 - 1.0 + gbufferProjection[2][2]);
-    if (seen < 1.0) return -1.0;
-    if (seen > -view.z + 0.03 || seen < -view.z - 3.0) return 0.0;
-    return sameSpot(texture(colortex4, at).b, seen) ? 1.0 : 0.0; // blocks only, or every fish would wear a collar
+    if (seen > -view.z + 0.06) return 0.0; // looks right through it
+    vec4 note = texture(colortex4, at);
+    return seen > -view.z - 3.0 && near(note.g, KIND_BLOCK) && sameSpot(note.b, seen) ? 1.0 : -1.0;
 }
 // A whole side of a block is either land or not, so any place along it will do: if one can't be seen, the next
 bool landAt(vec3 cell, vec2 way) {
-    vec3 along = vec3(way.y, 0.0, way.x);
-    float is = blockAt(cell + vec3(way.x, 0.0, way.y) * 0.62);
-    if (is < 0.0) is = blockAt(cell + vec3(way.x, 0.0, way.y) * 0.62 + along * 0.42);
-    if (is < 0.0) is = blockAt(cell + vec3(way.x, 0.0, way.y) * 0.62 - along * 0.42);
+    vec3 mid = cell + vec3(way.x, 0.0, way.y) * 0.62, along = vec3(way.y, 0.0, way.x);
+    float is = blockAt(mid);
+    if (is < 0.0) is = blockAt(mid + along * 0.42);
+    if (is < 0.0) is = blockAt(mid - along * 0.42);
+    if (is < 0.0) is = blockAt(mid + along * 0.21);
+    if (is < 0.0) is = blockAt(mid - along * 0.21);
     return is > 0.5;
 }
 // how far to the shore, in blocks, up to half a block
@@ -203,23 +199,21 @@ vec4 inkWater() {
     // Only a narrow ring needs both: they are the dearest part of the water
     float pixel = far * 2.0 / (gbufferProjection[1][1] * viewHeight) / max(sqrt(abs(dir.y)), 0.12);
     float away = smoothstep(110.0, 160.0, length(seenPos.xz));
-    Strokes big, small;
-    vec2 a = at + slope * 1.5 + downhill(time, 0.42), b = (at + slope * 0.9 + downhill(time, 0.70)).yx * vec2(1.0, -1.0);
-    if (away < 1.0) {
-        big = strokesCut(a, 125.0, pixel, levelBig);
-        small = strokesCut(b, 64.0, pixel, levelSmall);
-    }
+    // One look gives everything: the broad strokes, and small ones cut from the same maps at other heights
+    vec2 a = at + slope * 1.5 + downhill(time, 0.42);
+    Strokes big;
+    if (away < 1.0) big = strokesCut(a, 125.0, pixel, levelBig);
     if (away > 0.0) {
-        Strokes big2 = strokesCut(a, 340.0, pixel, levelBig), small2 = strokesCut(b, 180.0, pixel, levelSmall);
+        Strokes big2 = strokesCut(a, 340.0, pixel, levelBig);
         big = away < 1.0 ? blend(big, big2, away) : big2;
-        small = away < 1.0 ? blend(small, small2, away) : small2;
     }
+    Strokes small = strokesOf(big.hills.wzyx, levelSmall, clamp(pixel * 0.09, 0.004, 0.30));
     float thick = 0.94 + (thickness(big, small, 0.80 * wet, 0.35) - 1.0);
 
     if (isEyeInWater == 1) { // from below: a bright window upward, thin paint across it
         float up = smoothstep(0.12, 0.62, dir.y);
         float glint = smoothstep(0.24, 0.29, height + (small.hills.z - 0.5) * 0.35);
-        vec3 paint_ = glaze(mix(mix(water1, water0, up * 0.7), accentB, big.wet.y * 0.22), thick);
+        vec3 paint_ = glazeFast(mix(mix(water1, water0, up * 0.7), accentB, big.wet.y * 0.22), thick);
         float rims = max(max(big.rim.x, big.rim.y), max(small.rim.x, big.rim.z));
         float over = mix(0.92, float(SURFACE_BELOW) * 0.01 * (0.45 + 0.45 * thick), up) + rims * 0.22;
         return vec4(mix(paint_, lightest, glint * 0.8) * lit, clamp(max(over, glint * 0.55), 0.0, 0.96));
@@ -231,8 +225,7 @@ vec4 inkWater() {
     float path = 1000.0, down = 1000.0, floorLight = 0.0;
     bool creature = false;
     if (depth < 1.0) {
-        vec4 back = gbufferProjectionInverse * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
-        float backDist = -back.z / back.w;
+        float backDist = gbufferProjection[3][2] / (depth * 2.0 - 1.0 + gbufferProjection[2][2]);
         path = max(backDist - viewDist, 0.0) * far / viewDist;
         down = path * -dir.y;
         vec4 note = texture(colortex4, uv);
@@ -253,7 +246,7 @@ vec4 inkWater() {
     ink = mix(ink, accentA * (1.15 - 0.55 * t), big.wet.x * smoothstep(0.35, 0.95, big.hills.x) * 0.20 * wet);
     ink = mix(ink, accentB * (1.20 - 0.35 * t), big.wet.y * smoothstep(0.35, 0.95, big.hills.y) * (0.08 + 0.24 * t) * wet);
     thick += edge * 0.28 * wet;
-    ink = glaze(ink, thick);
+    ink = glazeFast(ink, thick);
 
     // the veil. It ends at exactly 1: what is below is gone, not just faint. Its edge runs like wet paint
     float veil = max(smoothstep(float(VEIL_START), float(VEIL_END), down), smoothstep(float(VEIL_START) * 1.5, float(VEIL_END) * 1.42, path));
@@ -282,7 +275,7 @@ vec4 inkWater() {
         vec3 mirrored = mix(fogColor, skyColor, smoothstep(0.0, 0.7, mirror.y));
 #endif
         // painted as well, or the far sea would be plain grey
-        color = mix(color, glaze(mirrored, 0.55 + 0.75 * thick), glass);
+        color = mix(color, glazeFast(mirrored, 0.55 + 0.75 * thick), glass);
         // light on the crests: strokes where the paper was left white
         float lift = height * 0.8 + (small.hills.z - 0.5) * 0.62;
         float crest = smoothstep(0.33, 0.33 + 0.06 + min(pixel * 0.1, 0.3), lift) * smoothstep(0.25, 0.75, calm) * 0.40 * open * shine;
@@ -304,7 +297,7 @@ vec4 inkWater() {
     if (upward > 0.5 && far < 64.0) {
         float shore = shoreAt(seenPos + cameraPosition);
         if (shore < 0.48) {
-            float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = small.hills.y * 0.5 + texture(paint, at / 9.0).x * 0.5;
+            float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
             float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;
             // runs out far off and toward the border of the screen, where the land can't be seen any more
             vec2 rim = min(gl_FragCoord.xy, vec2(viewWidth, viewHeight) - gl_FragCoord.xy) / viewHeight;

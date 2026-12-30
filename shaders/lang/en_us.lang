@@ -10,11 +10,16 @@ option.SUN_SIZE=Sun and moon
 option.SUN_SIZE.comment=How big the sun and the moon are.
 suffix.SKY_WASH= %
 option.CLOUDS=Painted clouds
-option.CLOUDS.comment=Grey brush strokes over the sky in place of the game's clouds. Need the painted sky.
+option.CLOUDS.comment=Big coloured brush strokes over the sky in place of the game's clouds. Need the painted sky.
 option.CLOUD_AMOUNT=Clouds
 option.CLOUD_AMOUNT.comment=How much of the sky they cover. Rain always brings more.
 suffix.CLOUD_AMOUNT= %
 suffix.SUN_SIZE= %
+
+option.CURVE=Curved world
+option.CURVE.comment=How many blocks the land has sunk where the game stops drawing it. 0: flat. From 64 on, land can be missing at the top of the screen when you look down from high up.
+value.CURVE.0=Flat
+suffix.CURVE= blocks
 
 option.WATER=Ink water
 option.WATER.comment=Turquoise over a bright floor, deeper and darker, and a veil that hides what sinks. Off: the water of the game.
@@ -40,6 +45,8 @@ suffix.WATER_COVER= %
 suffix.SURFACE_BELOW= %
 suffix.WATER_WASH= %
 
+option.HELD_LIGHT=Light in the hand
+option.HELD_LIGHT.comment=Torches, lamps and other glowing blocks light up your surroundings while you hold them.
 option.GLOW=Glow
 option.GLOW.comment=A soft halo in its own colour round everything that glows. Off is a little faster.
 option.LAVA=Living lava

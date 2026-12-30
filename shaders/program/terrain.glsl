@@ -2,6 +2,7 @@
 #include "/lib/common.glsl"
 
 #ifdef VSH
+#include "/lib/held.glsl"
 in vec3 mc_Entity;
 uniform mat4 gbufferModelViewInverse;
 
@@ -13,8 +14,6 @@ out float viewDist;
 flat out int blockId;
 out float life;
 out vec2 place;
-uniform vec3 cameraPosition;
-uniform float frameTimeCounter;
 #include "/lib/glow.glsl"
 #include "/lib/paper.glsl"
 
@@ -25,10 +24,13 @@ void main() {
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = gl_Color;
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
-    viewDist = -view.z;
     blockId = int(mc_Entity.x + 0.5);
     vec3 world = seenPos + cameraPosition; // where on the lava: falls run down
     place = paperAt(world);
+    if (blockId == ID_LAVA) place = lavaFlow(place, frameTimeCounter);
+    lmcoord.x = withHeld(lmcoord.x, seenPos);
+    bendWorld(seenPos, view, gl_Position);
+    viewDist = -view.z;
     life = blockId == ID_GLOW ? breath(world, frameTimeCounter) : 1.0;
 }
 #endif
@@ -36,8 +38,8 @@ void main() {
 #ifdef FSH
 #include "/lib/fog.glsl"
 #include "/lib/glow.glsl"
-uniform float frameTimeCounter;
 #include "/lib/paint.glsl"
+#include "/lib/palette.glsl"
 #include "/lib/lava.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;

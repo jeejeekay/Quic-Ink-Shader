@@ -1,3 +1,5 @@
+#ifndef PALETTE_GLSL
+#define PALETTE_GLSL 1
 // The ink colours, light to dark. First picked by Jake from the mock-ups, then made clearer and more intense.
 #define HEX(h) (vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0)
 // day, sunset, sunrise, night
@@ -37,6 +39,17 @@ void skyAccents(vec4 t, out vec3 a, out vec3 b) {
     b = TIMES(0x5f93dc, 0x9a3f84, 0x7a35e0, 0x43307e);
 }
 
+// clouds: lit paper, and two washes over it. The first must stand out from the sky at every hour
+void cloudColors(vec4 t, float rain, out vec3 light, out vec3 warm, out vec3 cool) {
+    light = TIMES(0xfffdf4, 0xffe6c2, 0xffeaf2, 0x5a69a6);
+    warm = TIMES(0xffd2cc, 0xff9a86, 0xffb3d6, 0x6a55a8);
+    cool = TIMES(0xa9b8f8, 0xb0709c, 0xb49cee, 0x3a6f98);
+    vec3 grey = vec3(0.30, 0.40, 0.24);
+    light = mix(light, dot(light, grey) * vec3(0.84, 0.88, 0.94), rain * 0.8);
+    warm = mix(warm, dot(warm, grey) * vec3(0.80, 0.82, 0.92), rain * 0.8);
+    cool = mix(cool, dot(cool, grey) * vec3(0.74, 0.82, 0.94), rain * 0.8);
+}
+
 vec3 ramp4(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
     t = clamp(t, 0.0, 1.0) * 3.0;
     return t < 1.0 ? mix(a, b, t) : t < 2.0 ? mix(b, c, t - 1.0) : mix(c, d, t - 2.0);
@@ -44,9 +57,10 @@ vec3 ramp4(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
 
 // How high up the sky's colours a direction lies, 0 to 1. Low sun: its own side stays bright much higher
 float skyHeight(vec3 dir, vec4 t, vec3 sun) {
-    float up = pow(max(dir.y, 0.0), 0.62), side = dot(dir.xz, sun.xz) / max(length(dir.xz) * length(sun.xz), 0.001);
+    float y = max(dir.y, 0.0), up = sqrt(y) * 0.72 + y * 0.28, side = dir.x * sign(sun.x) / max(length(dir.xz), 0.001);
     return up * 0.98 + (t.y + t.z) * (0.13 - 0.20 * side) * (1.0 - 0.6 * up);
 }
+vec3 seaHaze(vec4 t) { return TIMES(0x5fb4c8, 0x8a7a9c, 0x8f78cc, 0x25557a); }
 // The sky without its brush strokes, for haze and mirrors
 vec3 skyTone(vec3 dir, float angle, float rain) {
     vec4 t = timeOfDay(angle);
@@ -54,6 +68,7 @@ vec3 skyTone(vec3 dir, float angle, float rain) {
     skyColors(t, c0, c1, c2, c3);
     vec3 c = ramp4(c0, c1, c2, c3, skyHeight(dir, t, sunAt(angle)));
     // from high up: the sea, far down in the haze
-    if (dir.y < -0.10) c = mix(c, TIMES(0x5fb4c8, 0x8a7a9c, 0x8f78cc, 0x25557a), smoothstep(-0.10, -0.55, dir.y) * 0.9);
+    if (dir.y < -0.10) c = mix(c, seaHaze(t), smoothstep(-0.10, -0.55, dir.y) * 0.9);
     return mix(c, dot(c, vec3(0.30, 0.40, 0.24)) * vec3(0.80, 0.88, 0.94), rain * 0.75);
 }
+#endif

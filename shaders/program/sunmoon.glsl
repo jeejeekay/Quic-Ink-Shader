@@ -20,11 +20,8 @@ void main() {
 uniform sampler2D gtexture;
 uniform int renderStage;
 uniform int moonPhase;
-uniform float sunAngle;
-uniform float frameTimeCounter;
-uniform float rainStrength;
-uniform vec3 cameraPosition;
 #ifdef CLOUDS
+#include "/lib/dome.glsl"
 #include "/lib/clouds.glsl"
 #endif
 in vec3 ray;
@@ -75,8 +72,9 @@ void main() {
     }
     outColor = vec4(c.rgb, c.a * tint.a);
 #ifdef CLOUDS
-    vec3 dir = normalize(ray);
-    outColor.a *= 1.0 - cloudAt(dir).x * 0.80; // it shines through a little
+    vec3 wet, rim;
+    cloudStrokes(toClouds(ray), normalize(ray).y, wet, rim);
+    outColor.a *= 1.0 - cloudCover(wet) * 0.80; // it shines through a little
 #endif
 }
 #endif

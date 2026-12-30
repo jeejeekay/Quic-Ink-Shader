@@ -1,3 +1,5 @@
+#ifndef PAINT_GLSL
+#define PAINT_GLSL 1
 // Watercolour. Several see-through strokes lie over each other; each has a crisp edge where the pigment
 // has gathered and dried darker, and pale paint within. They drift, spread and shrink.
 //
@@ -12,16 +14,20 @@ struct Strokes {
     vec4 rim;     // 1 at its edge, on the inside
 };
 
-// at: where, in blocks. size: how many blocks the maps span, always the same, or strokes would change as
-// you walk. pixel: how many blocks one pixel covers there, for soft edges far off
-Strokes strokesCut(vec2 at, float size, float pixel, vec4 level) {
+// hills: a look at a map. w: how soft the edges are
+Strokes strokesOf(vec4 hills, vec4 level, float w) {
     Strokes s;
-    s.hills = texture(paint, at / size);
-    vec4 h = s.hills - level;
-    float w = clamp(pixel * 9.0 / size, 0.002, 0.30);
+    s.hills = hills;
+    vec4 h = hills - level;
     s.wet = smoothstep(-w, w, h);
     s.rim = s.wet * exp(-max(h, 0.0) / (0.022 + w)) * (0.022 / (0.022 + w * 0.6));
     return s;
+}
+
+// at: where, in blocks. size: how many blocks the maps span, always the same, or strokes would change as
+// you walk. pixel: how many blocks one pixel covers there, for soft edges far off
+Strokes strokesCut(vec2 at, float size, float pixel, vec4 level) {
+    return strokesOf(texture(paint, at / size), level, clamp(pixel * 9.0 / size, 0.002, 0.30));
 }
 
 Strokes strokesAt(vec2 at, float size, float pixel, float time, vec4 phase) { return strokesCut(at, size, pixel, strokeLevel(time, phase)); }
@@ -41,6 +47,13 @@ float thickness(Strokes big, Strokes small, float amount, float fine) {
 // Light goes through the paint, off the paper and back: thick paint is deeper and richer, never grey
 vec3 glaze(vec3 color, float thick) { return pow(clamp(color, 0.004, 1.0), vec3(thick)); }
 
+// Nearly the same without the powers, for the big surfaces
+vec3 glazeFast(vec3 color, float thick) {
+    float k = thick - 1.0;
+    k = k < 0.0 ? k * 1.5 : min(k, 0.95);
+    return color * (1.0 - k * (1.0 - color));
+}
+
 // A few shades with crisp, wandering borders instead of an even fade
 float washesSoft(float v, float count, float w, out float edge) { // w: how soft the borders are
     float x = clamp(v, 0.0, 1.0) * (count - 1.0), i = min(floor(x), count - 2.0), f = x - i;
@@ -59,3 +72,4 @@ vec2 blot(float r, float radius, float soft) {
     return vec2(inside, inside * exp(-max(radius - r, 0.0) / 0.022));
 }
 void over(inout vec4 c, vec3 color, float a) { c = vec4(mix(c.rgb, color, a / max(a + c.a * (1.0 - a), 0.001)), a + c.a * (1.0 - a)); }
+#endif

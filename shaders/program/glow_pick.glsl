@@ -16,7 +16,6 @@ uniform sampler2D depthtex1;
 uniform mat4 gbufferProjectionInverse;
 uniform float viewWidth;
 uniform float viewHeight;
-uniform int isEyeInWater;
 in vec2 uv;
 
 /* RENDERTARGETS: 7 */
