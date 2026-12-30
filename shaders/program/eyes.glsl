@@ -32,9 +32,10 @@ in vec4 tint;
 in vec3 seenPos;
 in float viewDist;
 
-/* RENDERTARGETS: 0,4 */
+/* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNote;
+layout(location = 2) out vec4 outGlow;
 
 void main() {
     vec4 color = texture(gtexture, texcoord) * tint;
@@ -48,6 +49,7 @@ void main() {
     } else {
         outColor = vec4(color.rgb * gameFogFade(dist), 0.0);
     }
+    outGlow = vec4(color.rgb * glow * gameFogFade(dist) * 0.8, alphaTestRef > 0.05 ? color.a : 0.0);
     outNote = vec4(glow, KIND_NONE, viewDist, 0.0);
 }
 #endif

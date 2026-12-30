@@ -18,6 +18,7 @@ void main() {
 
 #ifdef FSH
 #include "/lib/fog.glsl"
+#include "/lib/glow.glsl"
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 
@@ -25,9 +26,10 @@ in vec2 texcoord;
 in vec3 seenPos;
 in float viewDist;
 
-/* RENDERTARGETS: 0,4 */
+/* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNote;
+layout(location = 2) out vec4 outGlow;
 
 void main() {
     vec4 color;
@@ -36,9 +38,11 @@ void main() {
     vec4 overlay;
     clrwl_computeFragment(texture(gtexture, texcoord), color, light, ao, overlay);
     color.rgb = mix(color.rgb, overlay.rgb, overlay.a);
+    float glow = selfLit(light.x, color.rgb), dist = fogDistance(seenPos);
+    outGlow = vec4(color.rgb * glow * gameFogFade(dist), color.a);
     color.rgb *= texture(lightmap, light).rgb;
-    color.rgb = gameFog(color.rgb, fogDistance(seenPos));
+    color.rgb = gameFog(color.rgb, dist);
     outColor = color;
-    outNote = vec4(0.0, KIND_CREATE, viewDist, dot(color.rgb, vec3(0.33)));
+    outNote = vec4(glow, KIND_CREATE, viewDist, dot(color.rgb, vec3(0.33)));
 }
 #endif

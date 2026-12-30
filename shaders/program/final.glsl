@@ -3,13 +3,8 @@
 #include "/lib/palette.glsl"
 
 #ifdef VSH
-#include "/lib/turn.glsl"
-uniform mat4 gbufferModelViewInverse;
-uniform mat4 gbufferProjection;
 uniform float sunAngle;
-uniform float viewHeight;
 out vec2 uv;
-flat out vec2 turn;
 flat out vec3 water0;
 flat out vec3 water1;
 flat out vec3 water2;
@@ -17,16 +12,14 @@ flat out vec3 water3;
 void main() {
     gl_Position = ftransform();
     uv = gl_MultiTexCoord0.xy;
-    turn = ditherTurn(gbufferModelViewInverse, gbufferProjection[1][1], viewHeight);
     waterColors(timeOfDay(sin(sunAngle * 6.2831853)), water0, water1, water2, water3);
 }
 #endif
 
 #ifdef FSH
 uniform sampler2D colortex0;
-#include "/lib/dither.glsl"
+#include "/lib/wash.glsl"
 in vec2 uv;
-flat in vec2 turn;
 flat in vec3 water0;
 flat in vec3 water1;
 flat in vec3 water2;
@@ -51,16 +44,22 @@ vec3 dive(vec3 color) {
     float dist = depth < 1.0 ? length(pos) : 1000.0;
     if (dist < 1.0) return color; // the hand
     vec3 dir = mat3(gbufferModelViewInverse) * normalize(pos);
-    float up = degrees(asin(clamp(dir.y, -1.0, 1.0))), dot_ = dots(gl_FragCoord.xy, turn);
+    float up = degrees(asin(clamp(dir.y, -1.0, 1.0)));
     // brighter upward, dark below, with shafts of light
-    float side = atan(dir.x, dir.z);
-    float shaft = texture(ripples, vec2(side * 0.8 + up * 0.0012, 0.37)).b * 0.6 + texture(ripples, vec2(side * 1.4 - up * 0.001, 0.61)).b * 0.5;
+    vec2 side = dir.xz / max(length(dir.xz), 0.001); // on a circle, so that it closes without a seam
+    float shaft = texture(ripples, side * 0.8 + vec2(0.0, up * 0.0012)).b * 0.6 + texture(ripples, side * 1.4 + vec2(0.61, up * -0.001)).b * 0.5;
     shaft = smoothstep(0.55, 0.85, shaft) * smoothstep(-22.0, 38.0, up);
-    vec3 ink = ramp4(water0, water1, water2, water3, shades(0.60 - up / 62.0 - shaft * 0.2, 7.0, dot_));
+    float blot = texture(ripples, side * 0.32 + vec2(0.3, up * 0.006)).b - 0.5, edge;
+    float t = wash(0.60 - up / 62.0 - shaft * 0.2, 7.0, blot * 1.6 * float(WATER_WASH) * 0.01, edge);
+    vec3 ink = ramp4(water0, water1, water2, water3, t) + grain(gl_FragCoord.xy);
     float open = max(smoothstep(0.0, 200.0, float(eyeBrightnessSmooth.y)), nightVision * 0.7);
     ink *= (0.10 + 0.90 * open) * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor);
     return mix(color, ink, smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), dist));
 }
+
+#ifdef GLOW
+uniform sampler2D colortex8;
+#endif
 
 #if TEST_VIEW > 0
 uniform sampler2D colortex4;
@@ -77,6 +76,11 @@ void main() {
     vec3 color = texture(colortex0, uv).rgb;
 #ifdef WATER
     if (isEyeInWater == 1) color = dive(color);
+#endif
+#ifdef GLOW
+    // the halo. Never brighter than white, and quiet where the picture is bright already
+    vec3 halo = texture(colortex8, uv).rgb * float(GLOW_STRENGTH) * 0.01 * (1.0 - blindness);
+    color += (1.0 - color) * (1.0 - exp(-halo)) + grain(gl_FragCoord.xy) * step(0.001, halo.r + halo.g + halo.b);
 #endif
 #if TEST_VIEW == 1
     // What the pack knows. Grey: blocks, green: Create, pink: everything the game draws by itself

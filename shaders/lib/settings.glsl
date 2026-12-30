@@ -2,17 +2,22 @@
 
 // ---- Water
 #define WATER // The ink water. Off: the water of the game
-#define VEIL_START 8 // [2 4 6 8 10 12 16 20 24 32]
-#define VEIL_END 24 // [12 16 20 24 28 32 40 48 64 96]
+#define VEIL_START 10 // [2 4 6 8 10 12 16 20 24 32]
+#define VEIL_END 32 // [12 16 20 24 28 32 40 48 64 96]
 #define DIVE_SIGHT 50 // [24 32 40 50 64 80 96 128]
-#define WATER_BIOME 0 // [0 10 20 25 30 40 50 60 70 80 90 100]
+#define WATER_COVER 100 // [0 25 50 75 100 125 150 175 200]
+#define SURFACE_BELOW 40 // [0 10 20 30 40 50 60 70 80 90 100]
+#define WATER_WASH 100 // [0 25 50 75 100 125 150]
 #define WATER_SHINE 100 // [0 25 50 75 100 125 150]
-#define WATER_FOAM // White line where the water meets the land
+#define WATER_BIOME 0 // [0 10 20 25 30 40 50 60 70 80 90 100]
 
-// ---- Dither
-#define DITHER_SIZE 2 // [1 2 3 4 5 6]
-#define DITHER_SOFT 35 // [5 15 25 35 45 60 80 100]
-#define DITHER_CLEAN 15 // [0 5 10 15 20 25 30]
+// ---- Glow
+#define GLOW // A soft halo round everything that glows
+#define GLOW_BLOCK_ENTITIES // Lava in tanks and other bright things that move
+#define GLOW_STRENGTH 100 // [25 50 75 100 125 150 200 250 300]
+#define GLOW_WIDTH 100 // [0 25 50 75 100 125 150 200]
+#define GLOW_LIFE 100 // [0 25 50 75 100 125 150 200]
+#define LAVA // Lava that flows and breathes
 
 // ---- For checking the pack
 #define TEST_VIEW 0 // [0 1 2]

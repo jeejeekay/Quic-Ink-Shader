@@ -11,6 +11,10 @@ out vec4 tint;
 out vec3 seenPos;
 out float viewDist;
 flat out int blockId;
+out float life;
+uniform vec3 cameraPosition;
+uniform float frameTimeCounter;
+#include "/lib/glow.glsl"
 
 void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
@@ -21,11 +25,15 @@ void main() {
     seenPos = mat3(gbufferModelViewInverse) * view.xyz;
     viewDist = -view.z;
     blockId = int(mc_Entity.x + 0.5);
+    life = blockId == ID_GLOW ? breath(seenPos + cameraPosition, frameTimeCounter) : 1.0;
 }
 #endif
 
 #ifdef FSH
 #include "/lib/fog.glsl"
+#include "/lib/glow.glsl"
+#include "/lib/lava.glsl"
+uniform vec3 cameraPosition;
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 
@@ -35,10 +43,12 @@ in vec4 tint;
 in vec3 seenPos;
 in float viewDist;
 flat in int blockId;
+in float life;
 
-/* RENDERTARGETS: 0,4 */
+/* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNote;
+layout(location = 2) out vec4 outGlow;
 
 void main() {
     vec4 tex = texture(gtexture, texcoord);
@@ -46,10 +56,26 @@ void main() {
     if (tex.a < 0.1) discard;
 #endif
     vec4 color = tex * tint * vec4(texture(lightmap, lmcoord).rgb, 1.0);
-    color.rgb = gameFog(color.rgb, fogDistance(seenPos));
-    outColor = color;
-    float bright = max(tex.r, max(tex.g, tex.b));
-    float glow = blockId == ID_GLOW ? smoothstep(0.35, 0.85, bright) : 0.0;
+    float dist = fogDistance(seenPos);
+    float glow = 0.0;
+    vec3 shine = vec3(0.0);
+    if (blockId == ID_GLOW) {
+        glow = glowOf(tex.rgb);
+        shine = tex.rgb * tint.rgb * glow * life;
+    }
+#ifdef LAVA
+    else if (blockId == ID_LAVA) {
+        color.rgb = liveLava(color.rgb, seenPos + cameraPosition, length(seenPos), shine);
+        glow = 1.0;
+    }
+#else
+    else if (blockId == ID_LAVA) {
+        glow = 1.0;
+        shine = tex.rgb * vec3(1.0, 0.80, 0.55) * 0.8;
+    }
+#endif
+    outColor = vec4(gameFog(color.rgb, dist), color.a);
     outNote = vec4(glow, KIND_BLOCK, viewDist, dot(outColor.rgb, vec3(0.33)));
+    outGlow = vec4(glow > 0.0 ? shine * gameFogFade(dist) : vec3(0.0), 1.0);
 }
 #endif
