@@ -260,7 +260,7 @@ vec4 inkWater() {
     vec3 color = mix(thin * cover, ink, veil) / max(alpha, 0.001);
     color = local(color) * lit;
 
-#if WATER_SHINE > 0
+#if WATER_SHINE > 0 || SUN_SHINE > 0 || WHITE_SHINE > 0
     if (upward > 0.5 && dir.y < 0.0) { // (seen from below it has no shine)
         const float shine = float(WATER_SHINE) * 0.01;
         vec3 normal = normalize(vec3(-slope.x, 11.0 / max(calm, 0.12), -slope.y));
@@ -279,13 +279,13 @@ vec4 inkWater() {
         color = mix(color, glazeFast(mirrored, 0.55 + 0.75 * thick), glass);
         // light on the crests: strokes where the paper was left white
         float lift = height * 0.8 + (small.hills.z - 0.5) * 0.62;
-        float crest = smoothstep(0.33, 0.33 + 0.06 + min(pixel * 0.1, 0.3), lift) * smoothstep(0.25, 0.75, calm) * 0.40 * open * shine;
+        float crest = smoothstep(0.33, 0.33 + 0.06 + min(pixel * 0.1, 0.3), lift) * smoothstep(0.25, 0.75, calm) * 0.40 * open * float(WHITE_SHINE) * 0.01;
         // and the path of the sun or the moon: left white, like paper
         vec3 toLight = sunAt(sunAngle) * (sunAngle < 0.5 ? 1.0 : -1.0);
         float g = 0.0, toward = dot(mirror, toLight), lampUp = smoothstep(-0.02, 0.10, toLight.y) * (1.0 - rainStrength);
         if (lampUp > 0.0 && toward > 0.80) {
             vec3 flat_ = normalize(mirror * vec3(1.0, 0.25, 1.0)), lamp = normalize(toLight * vec3(1.0, 0.25, 1.0));
-            g = min((exp2((toward - 1.0) * 130.0) * 0.32 + exp2((dot(flat_, lamp) - 1.0) * 606.0) * 0.5) * 1.5, 1.0) * lampUp * open * shine;
+            g = min((exp2((toward - 1.0) * 130.0) * 0.32 + exp2((dot(flat_, lamp) - 1.0) * 606.0) * 0.5) * 1.5, 1.0) * lampUp * open * float(SUN_SHINE) * 0.01;
             // the shapes belong to the water, the light only decides which of them shine
             float shape = small.hills.x * 0.55 + (height * 0.5 + 0.5) * 0.45;
             g = smoothstep(-0.03 - pixel * 0.02, 0.03 + pixel * 0.02, shape - (1.02 - g * 0.85)) * 0.75;

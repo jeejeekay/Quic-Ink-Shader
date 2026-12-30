@@ -1,5 +1,5 @@
 screen.WATER_SCREEN=Water
-screen.GLOW_SCREEN=Glow
+screen.GLOW_SCREEN=Glow and liquids
 screen.BLOCK_SCREEN=Blocks
 screen.SKY_SCREEN=Sky
 
@@ -41,8 +41,12 @@ option.DIVE_SIGHT=Sight under water
 option.DIVE_SIGHT.comment=How many blocks you can see while diving.
 option.WATER_BIOME=Biome colour
 option.WATER_BIOME.comment=How much of the biome's own water colour is mixed in. 0: only the ink colours. An unusual colour, like that of a toxic cave, always shows.
-option.WATER_SHINE=Shine
-option.WATER_SHINE.comment=The sky in the water, light on the ripples and the path of the sun or moon. 0 is a little faster.
+option.WATER_SHINE=Sky in the water
+option.WATER_SHINE.comment=How much the water takes on the colours of the sky, most of all toward the horizon.
+option.SUN_SHINE=Sun and moon on the water
+option.SUN_SHINE.comment=The glittering path of the sun or the moon.
+option.WHITE_SHINE=White sheen
+option.WHITE_SHINE.comment=Pale strokes of light all over the water.
 option.WATER_COVER=Tint of shallow water
 option.WATER_COVER.comment=How much colour lies over things just below the surface. 0: clear as glass.
 option.SURFACE_BELOW=Surface from below
@@ -83,6 +87,8 @@ suffix.VEIL_END= blocks
 suffix.DIVE_SIGHT= blocks
 suffix.WATER_BIOME= %
 suffix.WATER_SHINE= %
+suffix.SUN_SHINE= %
+suffix.WHITE_SHINE= %
 
 option.TEST_VIEW=Test view
 option.TEST_VIEW.comment=For checking the pack, not for playing. What it knows: grey blocks, green Create, pink mobs and everything else, yellow glow, blue water. Distance: light near, dark far.

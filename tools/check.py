@@ -52,7 +52,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': True}, {'LIVING_LIQUIDS': True, 'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H
@@ -85,7 +85,7 @@ def main():
     put(pick, gbufferProjectionInverse=m(np.linalg.inv(P)), viewWidth=W, viewHeight=H)
     quad = lambda p: ctx.vertex_array(p, [(ctx.buffer(np.array([[0,0,0],[1,0,0],[0,1,0],[1,1,0]], 'f4').tobytes()), '3f', 'A_pos')]).render(moderngl.TRIANGLE_STRIP)
     quad(pick); lit = np.frombuffer(small.read(), 'f2').reshape(H // 4, W // 4, 4)[H // 8, 2::5, 0]
-    fin = program(ctx, 'overworld', 'final', {'TEST_VIEW': 1}); out = ctx.texture((W, H), 4); fo = ctx.framebuffer([out]); fo.use(); ctx.disable(moderngl.DEPTH_TEST)
+    fin = program(ctx, 'overworld', 'final', {'TEST_VIEW': 1, 'GLOW_STRENGTH': 250}); out = ctx.texture((W, H), 4); fo = ctx.framebuffer([out]); fo.use(); ctx.disable(moderngl.DEPTH_TEST)
     for i, (k, t) in enumerate(dict(colortex0=tex[0], colortex4=tex[1], colortex5=tex[2], depthtex0=dep, depthtex1=dep1).items()): t.use(i); put(fin, **{k: i})
     put(fin, gbufferProjectionInverse=m(np.linalg.inv(P)))
     ctx.vertex_array(fin, [(ctx.buffer(np.array([[0,0,0],[1,0,0],[0,1,0],[1,1,0]], 'f4').tobytes()), '3f', 'A_pos')]).render(moderngl.TRIANGLE_STRIP)

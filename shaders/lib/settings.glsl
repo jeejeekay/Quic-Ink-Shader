@@ -2,15 +2,17 @@
 
 // ---- Water
 #define WATER // The ink water. Off: the water of the game
-#define VEIL_START 10 // [2 4 6 8 10 12 16 20 24 32]
+#define VEIL_START 16 // [2 4 6 8 10 12 16 20 24 32]
 #define VEIL_END 32 // [12 16 20 24 28 32 40 48 64 96]
-#define DIVE_SIGHT 50 // [24 32 40 50 64 80 96 128]
+#define DIVE_SIGHT 80 // [24 32 40 50 64 80 96 128]
 #define WATER_COVER 100 // [0 25 50 75 100 125 150 175 200]
-#define SURFACE_BELOW 40 // [0 10 20 30 40 50 60 70 80 90 100]
+#define SURFACE_BELOW 60 // [0 10 20 30 40 50 60 70 80 90 100]
 #define WATER_EDGE // A pale, soft line where water meets blocks or ends in the air, and round the top of it in tanks
-#define WATER_WASH 100 // [0 25 50 75 100 125 150 200]
-#define WATER_SHINE 100 // [0 25 50 75 100 125 150]
-#define WATER_BIOME 0 // [0 10 20 25 30 40 50 60 70 80 90 100]
+#define WATER_WASH 75 // [0 25 50 75 100 125 150 200]
+#define WATER_SHINE 125 // [0 25 50 75 100 125 150]
+#define SUN_SHINE 150 // [0 25 50 75 100 125 150 175 200]
+#define WHITE_SHINE 50 // [0 25 50 75 100 125 150]
+#define WATER_BIOME 100 // [0 10 20 25 30 40 50 60 70 80 90 100]
 
 // ---- Sky
 #define SKY // Painted skies: the overworld, the Moon, the orbits
@@ -30,12 +32,12 @@
 #define GLOW_BLOCK_ENTITIES // Water in tanks, painted, and lava in them that glows
 #define GLOW_BEAMS // Beams, warnings, flames and other things the game draws at full brightness
 #define BEAM_STRENGTH 100 // [0 25 50 75 100 150 200 300]
-#define GLOW_STRENGTH 250 // [25 50 75 100 125 150 200 250 300]
+#define GLOW_STRENGTH 100 // [25 50 75 100 125 150 200 250 300]
 #define GLOW_WIDTH 100 // [0 25 50 75 100 125 150 200]
 #define GLOW_LIFE 100 // [0 25 50 75 100 125 150 200]
 #define HELD_LIGHT // A torch in the hand lights the way
 //#define LAVA // Lava that flows and breathes
-//#define LIVING_LIQUIDS // Oil, fuels, acid and the like as moving paint
+#define LIVING_LIQUIDS // Oil, fuels, acid and the like as moving paint
 
 // ---- For checking the pack
 #define TEST_VIEW 0 // [0 1 2]
