@@ -5,52 +5,49 @@
 
 #ifdef VSH
 #include "/lib/held.glsl"
-#include "/lib/palette.glsl"
 #include "/lib/paper.glsl"
 in vec3 mc_Entity;
 uniform mat4 gbufferModelViewInverse;
-uniform vec3 sunPosition;
 
 out vec2 texcoord;
 out vec2 lmcoord;
 out vec4 tint;
 out vec3 seenPos;
-out float viewDist;
-out float upward;
-out vec2 land; // x 1 at corners that touch land, y 1 where it lies all round
+flat out float upward;
+out vec3 land; // x 1 at corners that touch land, y 1 where it lies all round, z 1 where water runs in from above
 out vec2 place;
 flat out int blockId;
-flat out vec3 toLight;
-flat out vec3 water0;
-flat out vec3 water1;
-flat out vec3 water2;
-flat out vec3 water3;
-flat out vec3 lightest;
-flat out vec3 accentA;
-flat out vec3 accentB;
-flat out vec3 sky0;
-flat out vec3 sky1;
-flat out vec3 sky2;
-flat out vec3 sky3;
-flat out vec4 levelBig;
-flat out vec4 levelSmall;
-flat out float lampUp;
+flat out float low; // the side of a shallow stream, not of a waterfall
+flat out vec4 biome; // its colour, and how much of it shows
+uniform sampler2D gtexture;
+in vec4 mc_midTexCoord;
 
 void main() {
-    vec4 view = gl_ModelViewMatrix * gl_Vertex;
-    gl_Position = ftransform();
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+    blockId = int(mc_Entity.x + 0.5);
+    vec4 at = gl_Vertex;
+    low = 0.0;
+    if (blockId == ID_WATER && abs(gl_Normal.y) < 0.5) {
+        // the picture runs down a side as far as the side is high
+        vec2 half_ = abs(texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
+        low = 1.0 - smoothstep(0.60, 0.87, half_.y / max(half_.x, 0.001));
+        if (texcoord.y > mc_midTexCoord.y) at.y -= 0.004; // the game leaves a gap below it, a row of dark dots
+    }
+    vec4 view = gl_ModelViewMatrix * at;
+    gl_Position = gl_ProjectionMatrix * view;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
-    land = vec2(0.0);
+    land = vec3(0.0);
 #ifdef WATER_EDGE
     // Is there land at this corner? The game darkens the corners of water next to solid blocks: each of the
     // three neighbours on its own level takes a fifth of the gap above the water, each of the four one level
     // higher (a cliff, a pier) a fifth of the rest. So both can be told apart. This comes from the world, not
     // from the screen: whatever stands in front, it holds. Needs smooth lighting in the game
     if (gl_Normal.y > 0.5) {
-        float gap = 1.0 - fract((gbufferModelViewInverse * view).y + cameraPosition.y), dark = 1.0 - gl_Color.a, high = 0.2 * (1.0 - gap);
-        if (gap > 0.05 && gap < 0.6) land = step(vec2(0.1, 0.5) * gap, vec2(dark - floor(dark / high + 0.02) * high));
+        float h = fract((gbufferModelViewInverse * view).y + cameraPosition.y), gap = 1.0 - h, dark = 1.0 - gl_Color.a;
+        if (gap < 0.04 || gap > 0.98) land = vec3(1.0, 0.0, 1.0); // drawn up to the full height: water runs in from above, and foams
+        else if (gap < 0.3) land.xy = step(vec2(0.1, 0.5) * gap, vec2(dark - floor(dark / (0.2 * h) + 0.02) * 0.2 * h));
+        else land.xy = step(vec2(0.04, 0.5 * gap), vec2(dark)); // a stream, sloping: the two can't be told apart there
     }
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
@@ -58,48 +55,9 @@ void main() {
     place = paperAt(seenPos + cameraPosition);
     lmcoord.x = withHeld(lmcoord.x, seenPos);
     bendWorld(seenPos, view, gl_Position);
-    viewDist = -view.z;
-    blockId = int(mc_Entity.x + 0.5);
-
-    // the same for the whole sea, so worked out per corner and not per pixel
-    toLight = water0 = water1 = water2 = water3 = lightest = accentA = accentB = sky0 = sky1 = sky2 = sky3 = vec3(0.0);
-    levelBig = levelSmall = vec4(0.0);
-    lampUp = 0.0;
-#ifdef WATER
-    if (blockId == ID_WATER) {
-        float height = sin(sunAngle * 6.2831853);
-        vec4 time = timeOfDay(sunAngle);
-        toLight = normalize(mat3(gbufferModelViewInverse) * sunPosition) * (height < 0.0 ? -1.0 : 1.0);
-        waterColors(time, water0, water1, water2, water3);
-        lightest = lightColor(time);
-        levelBig = strokeLevel(frameTimeCounter, vec4(0.0, 2.0, 4.0, 1.0));
-        levelSmall = strokeLevel(frameTimeCounter, vec4(3.0, 0.5, 5.0, 2.0)) + 0.20;
-        lampUp = smoothstep(-0.02, 0.10, toLight.y) * (1.0 - rainStrength);
-        waterAccents(time, accentA, accentB);
-        skyColors(time, sky0, sky1, sky2, sky3);
-        vec3 wet_ = vec3(0.30, 0.40, 0.24);
-        sky0 = mix(sky0, dot(sky0, wet_) * vec3(0.80, 0.88, 0.94), rainStrength * 0.75);
-        sky1 = mix(sky1, dot(sky1, wet_) * vec3(0.80, 0.88, 0.94), rainStrength * 0.75);
-        sky2 = mix(sky2, dot(sky2, wet_) * vec3(0.80, 0.88, 0.94), rainStrength * 0.75);
-        sky3 = mix(sky3, dot(sky3, wet_) * vec3(0.80, 0.88, 0.94), rainStrength * 0.75);
-        // rain: greyer and darker
-        vec3 grey = vec3(0.30, 0.34, 0.35);
-        water0 = mix(water0, dot(water0, grey) * vec3(0.85, 0.95, 0.95), rainStrength * 0.6);
-        water1 = mix(water1, dot(water1, grey) * vec3(0.75, 0.95, 0.95), rainStrength * 0.6);
-        water2 *= 1.0 - 0.25 * rainStrength;
-        water3 *= 1.0 - 0.25 * rainStrength;
-        // the biome's own colour, as light as the ink it replaces. An odd one (a toxic cave) always shows
-        vec3 own = tint.rgb / max(max(tint.r, tint.g), max(tint.b, 0.01));
-        float share = max(float(WATER_BIOME) * 0.01, smoothstep(0.45, 0.8, distance(own, vec3(0.28, 0.52, 1.0))));
-        own /= dot(own, vec3(0.33));
-        water0 = mix(water0, own * dot(water0, vec3(0.33)), share * 0.7);
-        water1 = mix(water1, own * dot(water1, vec3(0.33)), share);
-        water2 = mix(water2, own * dot(water2, vec3(0.33)), share);
-        water3 = mix(water3, own * dot(water3, vec3(0.33)), share);
-        accentA = mix(accentA, water1, share);
-        accentB = mix(accentB, water2, share);
-    }
-#endif
+    // the biome's own colour, as light as the ink it replaces. An odd one (a toxic cave) always shows
+    vec3 own = tint.rgb / max(max(tint.r, tint.g), max(tint.b, 0.01));
+    biome = vec4(own / dot(own, vec3(0.33)), max(float(WATER_BIOME) * 0.01, smoothstep(0.45, 0.8, distance(own, vec3(0.28, 0.52, 1.0)))));
 }
 #endif
 
@@ -123,26 +81,29 @@ in vec2 texcoord;
 in vec2 lmcoord;
 in vec4 tint;
 in vec3 seenPos;
-in float viewDist;
-in float upward;
-in vec2 land;
+flat in float upward;
+#define viewDist (1.0 / gl_FragCoord.w)
+in vec3 land;
 in vec2 place;
 flat in int blockId;
-flat in vec3 toLight;
-flat in vec3 water0;
-flat in vec3 water1;
-flat in vec3 water2;
-flat in vec3 water3;
-flat in vec3 lightest;
-flat in vec3 accentA;
-flat in vec3 accentB;
-flat in vec3 sky0;
-flat in vec3 sky1;
-flat in vec3 sky2;
-flat in vec3 sky3;
-flat in vec4 levelBig;
-flat in vec4 levelSmall;
-flat in float lampUp; // how much of a path of light there can be
+flat in float low;
+flat in vec4 biome;
+
+// The colours of this hour and how the paint lies: the same for the whole sea, so worked out once per frame
+// (shaders.properties, written by tools/build.py from lib/palette.glsl)
+uniform vec3 seaInk0; // light to dark
+uniform vec3 seaInk1;
+uniform vec3 seaInk2;
+uniform vec3 seaInk3;
+uniform vec3 seaBleedA;
+uniform vec3 seaBleedB;
+uniform vec3 seaLight;
+uniform vec3 seaSky0; // from the horizon up
+uniform vec3 seaSky1;
+uniform vec3 seaSky2;
+uniform vec3 seaSky3;
+uniform vec4 seaLevelBig;
+uniform vec4 seaLevelSmall;
 
 // Blended as "ONE ONE_MINUS_SRC_ALPHA": colours go out already multiplied by how much they cover
 #if TEST_VIEW > 0
@@ -164,6 +125,7 @@ float shoreAt() {
     vec2 p = fract(at), slope = abs(area) < 1.0e-12 ? vec2(0.0) : floor(vec2(fx * ay.y - fy * ax.y, fy * ax.x - fx * ay.x) / area + 0.5);
     if (slope == vec2(0.0)) { // all of it touches land: the inside of a corner, or a trench, which stays plain
         vec2 rim = min(p, 1.0 - p);
+        if (land.z > 0.001) return 0.62 - 0.75 * texture(paint, at / 6.0).z; // water runs in from several sides: it churns
         return land.y > 0.001 ? min(rim.x, rim.y) : 1.0;
     }
     if (slope.x * slope.y == 0.0) return 1.0 - land.x; // a straight shore
@@ -172,7 +134,8 @@ float shoreAt() {
 }
 #endif
 
-vec3 deepness(float t) { return ramp4(water0, water1, water2, water3, t); }
+// the biome's colour, as light as the ink was
+vec3 local(vec3 c) { return biome.a > 0.0 ? mix(c, biome.rgb * dot(c, vec3(0.33)), biome.a) : c; }
 
 vec4 inkWater() {
     float far = length(seenPos);
@@ -198,21 +161,21 @@ vec4 inkWater() {
     // One look gives everything: the broad strokes, and small ones cut from the same maps at other heights
     vec2 a = at + slope * 1.5 + downhill(time, 0.42);
     Strokes big;
-    if (away < 1.0) big = strokesCut(a, 125.0, pixel, levelBig);
+    if (away < 1.0) big = strokesCut(a, 125.0, pixel, seaLevelBig);
     if (away > 0.0) {
-        Strokes big2 = strokesCut(a, 340.0, pixel, levelBig);
+        Strokes big2 = strokesCut(a, 340.0, pixel, seaLevelBig);
         big = away < 1.0 ? blend(big, big2, away) : big2;
     }
-    Strokes small = strokesOf(big.hills.wzyx, levelSmall, clamp(pixel * 0.09, 0.004, 0.30));
+    Strokes small = strokesOf(big.hills.wzyx, seaLevelSmall, clamp(pixel * 0.09, 0.004, 0.30));
     float thick = 0.94 + (thickness(big, small, 0.80 * wet, 0.35) - 1.0);
 
     if (isEyeInWater == 1) { // from below: a bright window upward, thin paint across it
         float up = smoothstep(0.12, 0.62, dir.y);
         float glint = smoothstep(0.24, 0.29, height + (small.hills.z - 0.5) * 0.35);
-        vec3 paint_ = glazeFast(mix(mix(water1, water0, up * 0.7), accentB, big.wet.y * 0.22), thick);
+        vec3 paint_ = glazeFast(mix(mix(seaInk1, seaInk0, up * 0.7), seaBleedB, big.wet.y * 0.22), thick);
         float rims = max(max(big.rim.x, big.rim.y), max(small.rim.x, big.rim.z));
         float over = mix(0.92, float(SURFACE_BELOW) * 0.01 * (0.45 + 0.45 * thick), up) + rims * 0.22;
-        return vec4(mix(paint_, lightest, glint * 0.8) * lit, clamp(max(over, glint * 0.55), 0.0, 0.96));
+        return vec4(mix(local(paint_), seaLight, glint * 0.8) * lit, clamp(max(over, glint * 0.55), 0.0, 0.96));
     }
 
     // what is behind the water: how far through it, and how deep below the surface
@@ -230,7 +193,8 @@ vec4 inkWater() {
         floorLight = creature ? 0.0 : note.b / max(dot(light, vec3(0.33)), 0.2);
     }
     // the side of a waterfall or a tank is thin, whatever is behind it: often enough only the void
-    if (upward < 0.5) { path = min(path, 6.0); down = 0.0; }
+    // (but a shallow stream looks like the water it runs over, or its rim would be a pale stripe)
+    if (upward < 0.5) { path = min(path, mix(6.0, 40.0, low)); down = min(down, 40.0) * low; }
 
     // colour by depth. Turquoise is light that comes back from the floor, so a creature gets none
     float d = (creature ? 1000.0 : max(down, path * 0.30)) * (24.0 / float(VEIL_END));
@@ -238,9 +202,9 @@ vec4 inkWater() {
     float edge;
     t = washes(t + (big.hills.z - 0.5) * 0.30 * wet * smoothstep(0.5, 9.0, d) - height * 0.03 * calm, 6.0, edge);
     // other pigments bleed in, wet in wet
-    vec3 ink = deepness(t);
-    ink = mix(ink, accentA * (1.15 - 0.55 * t), big.wet.x * smoothstep(0.35, 0.95, big.hills.x) * 0.20 * wet);
-    ink = mix(ink, accentB * (1.20 - 0.35 * t), big.wet.y * smoothstep(0.35, 0.95, big.hills.y) * (0.08 + 0.24 * t) * wet);
+    vec3 ink = ramp4(seaInk0, seaInk1, seaInk2, seaInk3, t);
+    ink = mix(ink, seaBleedA * (1.15 - 0.55 * t), big.wet.x * smoothstep(0.35, 0.95, big.hills.x) * 0.20 * wet);
+    ink = mix(ink, seaBleedB * (1.20 - 0.35 * t), big.wet.y * smoothstep(0.35, 0.95, big.hills.y) * (0.08 + 0.24 * t) * wet);
     thick += edge * 0.28 * wet;
     ink = glazeFast(ink, thick);
 
@@ -251,9 +215,10 @@ vec4 inkWater() {
     // thin water: strokes over what lies below, stronger where the paint is thick
     // denser from above than from below (Jake): you look at the paint, not through it
     float cover = clamp((0.80 + 0.18 * smoothstep(0.0, 7.0, path)) * (0.82 + 0.18 * thick) * float(WATER_COVER) * 0.01, 0.0, 0.97);
-    vec3 thin = creature ? water3 * 0.8 : mix(water3 * 0.9, ink, 0.6 + 0.4 * smoothstep(0.08, 0.45, floorLight));
+    vec3 thin = creature ? seaInk3 * 0.8 : mix(seaInk3 * 0.9, ink, 0.6 + 0.4 * smoothstep(0.08, 0.45, floorLight));
     float alpha = mix(cover, 1.0, veil);
-    vec3 color = mix(thin * cover, ink, veil) / max(alpha, 0.001) * lit;
+    vec3 color = mix(thin * cover, ink, veil) / max(alpha, 0.001);
+    color = local(color) * lit;
 
 #if WATER_SHINE > 0
     if (upward > 0.5) {
@@ -266,7 +231,7 @@ vec4 inkWater() {
         float facing = 1.0 - clamp(-dir.y, 0.0, 1.0);
         float glass = (0.02 + 0.55 * facing * facing * facing * facing * facing) * shine * open;
 #ifdef PAINTED_SKY
-        vec3 mirrored = ramp4(sky0, sky1, sky2, sky3, sqrt(mirror.y) * 0.95);
+        vec3 mirrored = ramp4(seaSky0, seaSky1, seaSky2, seaSky3, sqrt(mirror.y) * 0.95);
 #else
         vec3 mirrored = mix(fogColor, skyColor, smoothstep(0.0, 0.7, mirror.y));
 #endif
@@ -276,7 +241,8 @@ vec4 inkWater() {
         float lift = height * 0.8 + (small.hills.z - 0.5) * 0.62;
         float crest = smoothstep(0.33, 0.33 + 0.06 + min(pixel * 0.1, 0.3), lift) * smoothstep(0.25, 0.75, calm) * 0.40 * open * shine;
         // and the path of the sun or the moon: left white, like paper
-        float g = 0.0, toward = dot(mirror, toLight);
+        vec3 toLight = sunAt(sunAngle) * (sunAngle < 0.5 ? 1.0 : -1.0);
+        float g = 0.0, toward = dot(mirror, toLight), lampUp = smoothstep(-0.02, 0.10, toLight.y) * (1.0 - rainStrength);
         if (lampUp > 0.0 && toward > 0.80) {
             vec3 flat_ = normalize(mirror * vec3(1.0, 0.25, 1.0)), lamp = normalize(toLight * vec3(1.0, 0.25, 1.0));
             g = min((exp2((toward - 1.0) * 130.0) * 0.32 + exp2((dot(flat_, lamp) - 1.0) * 606.0) * 0.5) * 1.5, 1.0) * lampUp * open * shine;
@@ -284,7 +250,7 @@ vec4 inkWater() {
             float shape = small.hills.x * 0.55 + (height * 0.5 + 0.5) * 0.45;
             g = smoothstep(-0.03 - pixel * 0.02, 0.03 + pixel * 0.02, shape - (1.02 - g * 0.85)) * 0.75;
         }
-        color = mix(mix(color, mix(water0, vec3(1.0), 0.35) * lit, crest), lightest, g);
+        color = mix(mix(color, mix(seaInk0, vec3(1.0), 0.35) * lit, crest), seaLight, g);
         alpha = max(alpha, max(max(glass, g), crest));
     }
 #endif
@@ -298,8 +264,8 @@ vec4 inkWater() {
         float pale = 1.0 - smoothstep(wide * 0.55 - soft, wide * 0.55 + soft, shore);
         // paint that dries leaves its colour in a line at its edge, and fades outward from there
         float pool = (1.0 - pale) * (1.0 - smoothstep(wide * 0.55, wide + 0.06, shore));
-        vec3 foam = mix(water0, vec3(1.0), 0.72) * lit * (0.75 + 0.35 * light);
-        color = mix(color, water2 * lit, pool * 0.55 * there);
+        vec3 foam = mix(seaInk0, vec3(1.0), 0.72) * lit * (0.75 + 0.35 * light);
+        color = mix(color, local(seaInk2) * lit, pool * 0.55 * there);
         color = mix(color, foam, pale * 0.80 * there);
         float a = max(pale * 0.80, pool * 0.60) * there;
         alpha = max(alpha, a);

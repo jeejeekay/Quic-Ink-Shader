@@ -33,6 +33,7 @@ const bool colortex8Clear = false;
 #define ID_WATER 10001
 #define ID_GLOW 10010
 #define ID_LAVA 10011
+#define ID_GRASS 10012
 
 bool near(float a, float b) { return abs(a - b) < 0.2; }
 

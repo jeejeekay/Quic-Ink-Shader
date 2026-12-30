@@ -67,21 +67,20 @@ uniform sampler2D colortex4;
 uniform sampler2D depthtex1; // without see-through blocks
 uniform float viewWidth;
 uniform float viewHeight;
-// Soft ink along the edges of things. One over the distance changes evenly across any flat side, so where the
-// middle of three pixels stands out from the other two, there is an edge: of a thing against what lies behind it, or
+// Soft ink along the edges of things. One over the distance changes evenly across any flat side, so a
+// pixel is just the average of three around it, unless there is an edge: of a thing against what lies behind it, or
 // between two sides. Only the nearer pixel gets ink. Broken up by the paint map, which lies still in the world
 vec3 ink(vec3 color) {
     float d = texture(depthtex1, uv).r;
     if (d >= 1.0) return color;
     float scale = gbufferProjection[3][2], shift = gbufferProjection[2][2], w = (d * 2.0 - 1.0 + shift) / scale; // one over the distance
     if (w > 1.1 || w < 0.0125) return color; // the hand; far off
-    float wide = max(viewHeight / 1080.0 * 1.9, 1.0) * mix(0.75, 1.0, smoothstep(0.02, 0.08, w)); // in pixels: the same on every screen, thinner far off
-    vec2 px = vec2(wide / viewWidth, 0.0), py = vec2(0.0, wide / viewHeight);
-    if (min(uv.x, 1.0 - uv.x) < px.x || min(uv.y, 1.0 - uv.y) < py.y) return color; // nothing to compare with
-    vec4 near4 = vec4(texture(depthtex1, uv - px).r, texture(depthtex1, uv + px).r, texture(depthtex1, uv - py).r, texture(depthtex1, uv + py).r);
-    near4 = max((near4 * 2.0 - 1.0 + shift) / scale, 0.0);
-    float out_ = max(2.0 * w - near4.x - near4.y, 2.0 * w - near4.z - near4.w) / w;
-    float line = smoothstep(0.0032, 0.0130, out_);
+    // whole pixels whose middle is exactly here, or slanting ground would get lines. Two pixels wide, four on 4K
+    vec2 px = max(floor(viewHeight / 1440.0 + 0.5), 1.0) / vec2(viewWidth, viewHeight), rim = min(uv, 1.0 - uv) - 2.0 * px;
+    if (min(rim.x, rim.y) < 0.0) return color; // nothing to compare with
+    float sum = texture(depthtex1, uv + vec2(0.0, 2.0) * px).r + texture(depthtex1, uv + vec2(-2.0, -1.0) * px).r + texture(depthtex1, uv + vec2(2.0, -1.0) * px).r;
+    sum = (sum * 2.0 + 3.0 * (shift - 1.0)) / scale;
+    float line = smoothstep(0.0040, 0.0160, 3.0 - sum / w);
     if (line <= 0.0) return color; // nearly all of the picture
     float kind = texture(colortex4, uv).g;
     if (abs(kind - KIND_THIN) < 0.05 || texture(depthtex0, uv).r < d) return color; // leaves; under water

@@ -2,7 +2,7 @@
 """Compiles every program without the game and tries the notes on a small scene.
 Oculus rewrites shaders before use; the parts that matter are imitated here (read from its 1.8.0
 source). It is a stand-in, not Oculus itself.   needs: pip install moderngl numpy; Mesa"""
-import pathlib, re, sys, itertools
+import math, pathlib, re, sys
 import moderngl, numpy as np
 S = pathlib.Path(__file__).resolve().parent.parent / 'shaders'
 def expand(path, opts, seen=()):
@@ -35,7 +35,16 @@ def patch(src, name, stage):
 def program(ctx, world, name, opts={}):
     try: return ctx.program(*(patch(expand(f'world_{world}/{name}.{e}', opts), name, e) for e in ('vsh', 'fsh')))
     except Exception as e: sys.exit(f'{world}/{name} {opts}: {e}')
+def custom(kw):
+    """Custom uniforms of shaders.properties, from the game's values in kw"""
+    f = S / 'shaders.properties'; env = dict(rainStrength=0.0, frameTimeCounter=0.0, eyeAltitude=64.0); env.update({k: v for k, v in kw.items() if isinstance(v, (int, float))}); out = {}
+    env.update(sin=math.sin, cos=math.cos, sqrt=math.sqrt, clamp=lambda v, a, b: min(max(v, a), b), mix=lambda a, b, t: a + (b - a) * t, if_=lambda c, a, b: a if c else b, smooth=lambda i, v, *_: v, **{f'vec{n}': lambda *v: v for n in (2, 3, 4)})
+    for how, name, e in re.findall(r'^(uniform|variable)\.\w+\.(\w+)=(.+)$', f.read_text(), re.M):
+        env[name] = eval(re.sub(r'\bif\(', 'if_(', e), {}, env)
+        if how == 'uniform': out[name] = env[name]
+    return out
 def put(p, **kw):
+    if 'sunAngle' in kw: kw = {**custom(kw), **kw}
     for k, v in kw.items():
         if k in p: p[k].write(v) if isinstance(v, bytes) else setattr(p[k], 'value', v)
 def main():
@@ -43,7 +52,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'BLOCK_DEPTH': 0, 'BLOCK_CALM': 0, 'INK_EDGES': 0, 'MIST': 0}, {'BLOCK_DEPTH': 0}, {'BLOCK_CALM': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'BLOCK_DEPTH': 0, 'BLOCK_SOFT': 0, 'INK_EDGES': 0, 'MIST': 0}, {'BLOCK_DEPTH': 0}, {'BLOCK_SOFT': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H
@@ -59,7 +68,7 @@ def main():
         hw = z / f * asp; x0, x1 = (-1 + i / 4) * hw, (-1 + (i + 1) / 4) * hw; h = z / f
         q = np.array([[x0,-h,-z],[x1,-h,-z],[x0,h,-z],[x1,h,-z]], 'f4')
         d = {'A_pos': q, 'A_col': np.tile([1, 1, 1, alpha], (4, 1)), 'A_uv': np.full((4, 2), .5), 'A_lm': np.full((4, 2), 240.), 'A_n': np.tile([0, 1, 0], (4, 1)), 'mc_Entity': np.tile([block, 0, 0], (4, 1))}
-        put(p, U_mv=m(I), U_p=m(P), gbufferModelViewInverse=m(I), fogStart=900., fogEnd=1000., fogShape=1, fogColor=(0, 0, 0), viewWidth=W, viewHeight=H, gbufferProjection=m(P), gbufferProjectionInverse=m(np.linalg.inv(P)), depthtex1=1, gtexture=0, flw_diffuseTex=0, lightmap=0)
+        put(p, sunAngle=.25, U_mv=m(I), U_p=m(P), gbufferModelViewInverse=m(I), fogStart=900., fogEnd=1000., fogShape=1, fogColor=(0, 0, 0), viewWidth=W, viewHeight=H, gbufferProjection=m(P), gbufferProjectionInverse=m(np.linalg.inv(P)), depthtex1=1, gtexture=0, flw_diffuseTex=0, lightmap=0)
         content = [(ctx.buffer(v.astype('f4').tobytes()), f'{v.shape[1]}f', k) for k, v in d.items() if k in p]
         white.use(0); D1 and D1[0].use(1); fb[to].use(); ctx.vertex_array(p, content).render(moderngl.TRIANGLE_STRIP)
     T = {k: program(ctx, 'overworld', v, {'TEST_VIEW': 1}) for k, v in dict(solid='gbuffers_terrain_solid', water='gbuffers_water', eyes='gbuffers_spidereyes', tank='gbuffers_block', create='clrwl_gbuffers', mob='gbuffers_entities').items()}

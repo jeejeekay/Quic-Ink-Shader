@@ -23,9 +23,9 @@
 
 // ---- Blocks
 #define BLOCK_LIGHT // Soft light: shaded sides are lighter, sun and shade differ by colour
-#define BLOCK_CALM 50 // [0 10 20 30 40 50 60 70 80]
+#define BLOCK_SOFT 50 // [0 10 20 30 40 50 60 70 80 90 100]
 #define BLOCK_DEPTH 50 // [0 25 50 75 100 150 200]
-#define INK_EDGES 75 // [0 25 50 75 100 125]
+#define INK_EDGES 50 // [0 25 50 75 100 125]
 
 // ---- Glow
 #define GLOW // A soft halo round everything that glows
