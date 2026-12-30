@@ -95,6 +95,7 @@ uniform float frameTimeCounter;
 uniform float viewWidth;
 uniform float viewHeight;
 uniform mat4 gbufferProjection;
+uniform mat4 gbufferModelView;
 
 in vec2 texcoord;
 in vec2 lmcoord;
@@ -122,6 +123,33 @@ layout(location = 2) out vec4 outNote;
 #endif
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outGlow;
+
+#ifdef WATER_EDGE
+// Is there a block at this place, which is seen from the camera? Its pixel then shows something a little
+// nearer than the place itself; over open water it shows the ground, farther off
+float blockAt(vec3 pos) {
+    vec4 view = gbufferModelView * vec4(pos, 1.0), clip = gbufferProjection * view;
+    vec2 at = clip.xy / clip.w * 0.5 + 0.5;
+    if (clip.w <= 0.0 || at != clamp(at, 0.001, 0.999)) return 0.0;
+    vec4 back = gbufferProjectionInverse * vec4(vec3(at, texture(depthtex1, at).r) * 2.0 - 1.0, 1.0);
+    float seen = -back.z / back.w;
+    if (seen > -view.z + 0.02 || seen < -view.z - 3.0) return 0.0;
+    return sameSpot(texture(colortex4, at).b, seen) ? 1.0 : 0.0; // blocks only, or every fish would wear a collar
+}
+
+// How far it is to the shore, in blocks, up to half a block. Water lies in whole blocks, so only the next
+// side in x, the next in z and the corner between them can be near enough
+float shoreAt(vec3 world) {
+    vec2 in_ = fract(world.xz), side = step(0.5, in_) * 2.0 - 1.0, off = 0.5 - abs(in_ - 0.5);
+    vec3 pos = world - cameraPosition + vec3(0.0, 0.03, 0.0);
+    vec2 over_ = side * (off + 0.10);
+    float shore = 1.0;
+    if (blockAt(pos + vec3(over_.x, 0.0, 0.0)) > 0.5) shore = off.x;
+    if (blockAt(pos + vec3(0.0, 0.0, over_.y)) > 0.5) shore = min(shore, off.y);
+    if (shore > 0.99 && blockAt(pos + vec3(over_.x, 0.0, over_.y)) > 0.5) shore = length(off);
+    return shore;
+}
+#endif
 
 vec3 deepness(float t) { return ramp4(water0, water1, water2, water3, t); }
 
@@ -206,7 +234,7 @@ vec4 inkWater() {
     veil = clamp(veil + run * veil * (1.0 - veil) * 4.0, 0.0, 1.0);
     // thin water: strokes over what lies below, stronger where the paint is thick
     // denser from above than from below (Jake): you look at the paint, not through it
-    float cover = clamp((0.34 + 0.56 * smoothstep(0.0, 13.0, path)) * (0.45 + 0.55 * thick) * float(WATER_COVER) * 0.01, 0.0, 0.97);
+    float cover = clamp((0.80 + 0.18 * smoothstep(0.0, 7.0, path)) * (0.82 + 0.18 * thick) * float(WATER_COVER) * 0.01, 0.0, 0.97);
     vec3 thin = creature ? water3 * 0.8 : mix(water3 * 0.9, ink, 0.6 + 0.4 * smoothstep(0.08, 0.45, floorLight));
     float alpha = mix(cover, 1.0, veil);
     vec3 color = mix(thin * cover, ink, veil) / max(alpha, 0.001) * lit;
@@ -240,6 +268,28 @@ vec4 inkWater() {
         g = smoothstep(-0.03 - pixel * 0.02, 0.03 + pixel * 0.02, shape - (1.02 - g * 0.85)) * 0.75;
         color = mix(mix(color, mix(water0, vec3(1.0), 0.35) * lit, crest), lightest, g);
         alpha = max(alpha, max(max(glass, g), crest));
+    }
+#endif
+#ifdef WATER_EDGE
+    // where it meets the land: paper left white in a line that laps to and fro, a broken second line farther
+    // out, and pigment that has pooled between them
+    if (upward > 0.5 && far < 110.0) {
+        float shore = shoreAt(seenPos + cameraPosition);
+        if (shore < 0.6) {
+            float soft = 0.012 + pixel * 0.8, seen_ = 1.0 - smoothstep(60.0, 110.0, far);
+            float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0 + small.hills.x * 9.0);
+            vec4 ragged = texture(paint, at / 9.0 + slope * 0.004);
+            float wide = 0.10 + 0.14 * lap + 0.16 * ragged.x, second = wide + 0.13 + 0.05 * lap;
+            float foam = smoothstep(soft, -soft, shore - wide);
+            float line = smoothstep(0.022 + soft, 0.0, abs(shore - second)) * smoothstep(0.46, 0.54, ragged.y);
+            float pool = exp(-max(shore - wide, 0.0) / 0.10) * (1.0 - foam);
+            color = glaze(color, 1.0 + pool * 0.75 * seen_);
+            alpha = max(alpha, pool * 0.75 * seen_);
+            vec3 white_ = mix(lightest, vec3(1.0), 0.45) * lit * (0.55 + 0.45 * light);
+            float a = max(foam * (0.80 + 0.15 * ragged.z), line * 0.65) * seen_;
+            color = mix(color, white_, a);
+            alpha = max(alpha, a);
+        }
     }
 #endif
     return vec4(color + grain(gl_FragCoord.xy), alpha);

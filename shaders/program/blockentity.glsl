@@ -72,6 +72,7 @@ uniform float frameTimeCounter;
 uniform sampler2D gtexture;
 uniform sampler2D lightmap;
 uniform vec4 entityColor;
+uniform float alphaTestRef;
 
 flat in int fluid;
 flat in vec3 ink;
@@ -91,6 +92,7 @@ layout(location = 2) out vec4 outGlow;
 
 void main() {
     vec4 color = texture(gtexture, texcoord);
+    if (color.a * tint.a <= alphaTestRef) discard; // cut-out pictures, such as chains: nobody else drops the empty pixels
     // what it is must not depend on which side is in the shade
     float shade = max(tint.r, max(tint.g, tint.b));
     vec3 pure = color.rgb * tint.rgb / max(shade, 0.01);

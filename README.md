@@ -2,7 +2,7 @@
 
 A small, light shader pack for Iris and Oculus, made for the Minecraft modpack Quicreate Skyblock (Forge 1.20.1, Oculus 1.8.0, Colorwheel for Create's moving parts). Blocks and mobs keep the look of the game. It is about water, sky, fog, clouds and glow, in ink colours that run like watercolour.
 
-In work. So far: water, glow, living lava, and the overworld sky with its sun, moon and clouds.
+In work. So far: water, glow, living lava, the overworld sky with its sun, moon and clouds, the sky of the Moon and the six orbits of Ad Astra.
 
 - `shaders/lib`, `shaders/program`: the shaders. `shaders/lib/settings.glsl` has every setting.
 - `python3 tools/build.py` writes the folders for each world and zips the pack.

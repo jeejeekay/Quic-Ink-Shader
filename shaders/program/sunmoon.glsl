@@ -34,13 +34,6 @@ in vec4 tint;
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outColor;
 
-// a wash with a dark rim, from the middle out to radius: x how much paint, y how much of it is rim
-vec2 blot(float r, float radius, float soft) {
-    float inside = smoothstep(soft, -soft, r - radius);
-    return vec2(inside, inside * exp(-max(radius - r, 0.0) / 0.022));
-}
-void over(inout vec4 c, vec3 color, float a) { c = vec4(mix(c.rgb, color, a / max(a + c.a * (1.0 - a), 0.001)), a + c.a * (1.0 - a)); }
-
 void main() {
     bool moon = renderStage == MC_RENDER_STAGE_MOON;
     if (!moon && renderStage != MC_RENDER_STAGE_SUN) { outColor = texture(gtexture, texcoord) * tint; return; } // other mods

@@ -94,7 +94,7 @@ void main() {
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
 #ifdef CLOUDS
         vec3 dir = normalize(ray);
-        if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR) outColor *= smoothstep(0.02, -0.03, cloudAt(cameraPosition.xz + dir.xz * (CLOUD_FLOOR + 8.0 - cameraPosition.y) / dir.y));
+        if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR) outColor *= 1.0 - cloudsAlong(dir, 1.0e6).a;
 #endif
     } else if (renderStage == MC_RENDER_STAGE_SUNSET || renderStage == MC_RENDER_STAGE_VOID) {
         discard; // painted already

@@ -50,3 +50,10 @@ float washes(float v, float count, out float edge) { return washesSoft(v, count,
 
 // far too faint to see, but it keeps dark fades from showing steps
 float grain(vec2 pixel) { return (fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+
+// a wash with a dark rim, from the middle out to radius: x how much paint, y how much of it is rim
+vec2 blot(float r, float radius, float soft) {
+    float inside = smoothstep(soft, -soft, r - radius);
+    return vec2(inside, inside * exp(-max(radius - r, 0.0) / 0.022));
+}
+void over(inout vec4 c, vec3 color, float a) { c = vec4(mix(c.rgb, color, a / max(a + c.a * (1.0 - a), 0.001)), a + c.a * (1.0 - a)); }
