@@ -43,7 +43,8 @@ void main() {
     }
     sunk = crest = 0.0;
     level_ = 0.5 - at_midBlock.y / 64.0;
-    turned = abs(gl_Normal.y) < 0.5 ? mix(1.0, gl_Color.a, 0.8) : 1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)); // slopes to the south and east are lighter
+    // (not from gl_Color.a: that differs from corner to corner, and each of a side's two triangles took it from another one)
+    turned = abs(gl_Normal.y) < 0.5 ? (abs(gl_Normal.z) > 0.5 ? 0.84 : 0.68) : 1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)); // slopes to the south and east are lighter
     fall = gl_Normal.y > 0.5 ? gl_Normal.xz / gl_Normal.y : vec2(0.0);
     if (isWater(blockId) && abs(gl_Normal.y) < 0.5) {
         // the picture runs down a side as far as the side is high
@@ -62,9 +63,13 @@ void main() {
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
 #ifdef WATER_EDGE
     nook = nookIs = vec4(0.0);
+    runsTo = vec2(0.0);
     if (gl_Normal.y > 0.5 && isWater(blockId)) {
         float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
         shoreCorner(at_midBlock.xyz, y - floor(y + at_midBlock.y / 64.0), 1.0 - gl_Color.a);
+        // the game turns the picture on top of a stream so that it runs with the water
+        vec2 w = (texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0)), c = -sign(at_midBlock.xz);
+        runsTo = vec2(w.y * c.x - w.x * c.y, w.x * c.x + w.y * c.y);
     }
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too

@@ -6,6 +6,7 @@
 #ifdef WATER_EDGE
 #ifdef VSH
 out vec4 nook; // which corner this is (-x-z, +x-z, -x+z, +x+z), so that a pixel knows how near each one is ...
+flat out vec2 runsTo; // which way a stream runs
 out vec4 nookIs; // ... and what it is like: 64 * (land it touches + 1) + the water's height there in 36ths of a block
 // height: of the corner in its block. dark: how much darker the corner is
 float landAt(float height, float dark) {
@@ -31,6 +32,7 @@ void shoreCorner(vec3 toMiddle, float height, float dark) {
 #ifdef FSH
 in vec4 nook;
 in vec4 nookIs;
+flat in vec2 runsTo;
 uniform sampler2D edges; // which sides of a stream end in the air (tools/make_edges.py)
 // Two sides (1 land, 0 water, 0.5 not known yet) that meet at a corner that touches this much land
 void settle(float land, inout float a, inout float b) {
@@ -54,10 +56,24 @@ void settleAll(vec4 n, inout vec4 side) {
         settle(n.z, side.x, side.w); settle(n.w, side.y, side.w);
     }
 }
-// Does a stream end in the air at this side? one, two: the water's height at its corners, inner: at the other two together
-float airAt(int strength, float one, float two, float inner) {
-    ivec2 h = clamp(ivec2(vec2(min(one, two), max(one, two)) * 3.0 + 0.5), 0, 96);
-    float v = floor(texelFetch(edges, ivec2(h.x, (strength - 1) * 97 + h.y), 0).r * 255.0 + 0.5);
+// Does a stream end in the air at this side? one, two: the water's height at its corners, others: at the other two,
+// to: how much the stream runs across this side, and along it
+float airAt(int strength, float one, float two, vec2 others, vec2 to) {
+    ivec2 h = clamp(ivec2(vec2(min(one, two), max(one, two)) * 3.0 + 0.5), 0, 97);
+    float inner = others.x + others.y;
+    if (h.y == 97 && h.x < 97 && max(others.x, others.y) > 35.5 && inner < 71.0) return texelFetch(edges, ivec2(h.x, 7 * 98 + int((inner - max(others.x, others.y)) * 3.0 + 0.5)), 0).r * 255.0; // it runs toward a drop
+    vec3 says = floor(texelFetch(edges, ivec2(h.x, (strength - 1) * 98 + h.y), 0).rgb * 255.0 + 0.5);
+    if (inner > 71.0) {
+        // water falls down right behind it
+        if (h.y < 97 || h.x == 97) return says.b;
+        // ... and on a second side. The height of the last corner tells how many of the two sides that meet there have air
+        // (all: 28, one: 39 or 42, none: 72 and more). Which one, only the direction of the stream knows: water that goes on
+        // pulls it once as hard as each drop pushes, air not at all, or five times if there is water below
+        if (h.x > 56 || h.x < 36) return step(float(h.x), 36.0);
+        to = abs(to);
+        return to.x < to.y * 0.75 || to.x > to.y * 2.9 ? 1.0 : 0.0;
+    }
+    float v = says.r;
     return v < 1.5 ? v : v < 127.5 ? step(inner, v - 1.5) : step(v - 128.5, inner);
 }
 // How far to the land, in blocks, or for a stream to where it ends in the air; 1 for "too far to matter"
@@ -94,11 +110,11 @@ float shoreAt() {
         if (have.z < 0.5) high.z = floor(high.y + s.x - s.y + 0.5);
         if (have.w < 0.5) high.w = floor(high.x - s.x - s.y + 0.5);
         int strength = 8 - (blockId - ID_WATER);
-        if (side.x < 0.5) side.x = airAt(strength, high.x, high.z, high.y + high.w);
-        if (side.y < 0.5) side.y = airAt(strength, high.y, high.w, high.x + high.z);
-        if (side.z < 0.5) side.z = airAt(strength, high.x, high.y, high.z + high.w);
-        if (side.w < 0.5) side.w = airAt(strength, high.z, high.w, high.x + high.y);
-        for (int k = 0; k < 4; k++) if (tip[k] < 0.5 && have[k] > 0.5) tip[k] = step(0.002, texelFetch(edges, ivec2(clamp(int(high[k] * 3.0 + 0.5), 0, 96), (strength - 1) * 97), 0).g);
+        if (side.x < 0.5) side.x = airAt(strength, high.x, high.z, high.yw, runsTo);
+        if (side.y < 0.5) side.y = airAt(strength, high.y, high.w, high.xz, runsTo);
+        if (side.z < 0.5) side.z = airAt(strength, high.x, high.y, high.zw, runsTo.yx);
+        if (side.w < 0.5) side.w = airAt(strength, high.z, high.w, high.xy, runsTo.yx);
+        for (int k = 0; k < 4; k++) if (tip[k] < 0.5 && have[k] > 0.5) tip[k] = step(0.002, texelFetch(edges, ivec2(clamp(int(high[k] * 3.0 + 0.5), 0, 97), (strength - 1) * 98), 0).g);
     }
     vec4 s = mix(vec4(1.0), d, side);
     // corners that only touch the tip of a block, or of the air: there the line goes round
