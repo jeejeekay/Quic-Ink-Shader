@@ -11,7 +11,7 @@ uniform mat4 gbufferProjectionInverse;
 out vec3 ray;
 out vec4 tint;
 flat out float own; // a number of its own for each star
-flat out int kind; // 1 the disc, 2 a star, 3 the fan
+flat out int kind; // 1 the disc, 2 a star, 3 the fan, 4 the ring and planes in the fog's colour that Oculus lays behind it all
 flat out float dip;
 #ifdef AIR
 #include "/lib/airs.glsl"
@@ -38,7 +38,7 @@ void main() {
         gl_Position = vec4(at, 0.99999, 1.0);
         ray = mat3(gbufferModelViewInverse) * vec3(at.x * gbufferProjectionInverse[0][0], at.y * gbufferProjectionInverse[1][1], -1.0);
     } else {
-        kind = length(gl_Vertex.xyz) < 110.0 ? 2 : 3;
+        kind = abs(abs(gl_Vertex.y) - 16.0) < 0.0001 ? 4 : length(gl_Vertex.xyz) < 110.0 ? 2 : 3;
         gl_Position = ftransform();
     }
 }
@@ -89,6 +89,10 @@ vec3 nebula(vec3 dir) {
 
 void main() {
     if (kind == 3) discard; // no air, no red sky
+    if (kind == 4) { // seen only where the game draws no sky: in lava, in powder snow, when blind
+        outColor = vec4(fogColor, 1.0);
+        return;
+    }
     if (kind == 2) {
         outColor = tint * vec4(vec3(1.25), 1.0) * (0.55 + 0.9 * own * own); // no twinkle without air
         return;

@@ -43,6 +43,6 @@ void main() {
     color.rgb *= texture(lightmap, vec2(withHeld(light.x, seenPos), light.y)).rgb;
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
-    outNote = vec4(glow, KIND_CREATE, dot(color.rgb, vec3(0.33)), 1.0);
+    outNote = vec4(glow, gameFogFade(dist) < 0.25 ? KIND_THIN : KIND_CREATE, dot(color.rgb, vec3(0.33)), 1.0);
 }
 #endif

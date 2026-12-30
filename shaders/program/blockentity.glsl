@@ -142,6 +142,6 @@ void main() {
     color.rgb *= max(texture(lightmap, lmcoord).rgb, vec3(painted ? glow * 1.4 : 0.0)); // acid is lit from within
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
-    outNote = vec4(glow, KIND_BLOCK, dot(color.rgb, vec3(0.33)), 1.0);
+    outNote = vec4(glow, gameFogFade(dist) < 0.25 ? KIND_THIN : KIND_BLOCK, dot(color.rgb, vec3(0.33)), 1.0);
 }
 #endif

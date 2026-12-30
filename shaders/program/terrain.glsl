@@ -116,7 +116,9 @@ void main() {
     }
     color *= max(texture(lightmap, lmcoord).rgb, vec3(inner));
     outColor = vec4(gameFog(color, dist, seenPos), pic.a);
-    outNote = vec4(glow, kind, dot(outColor.rgb, vec3(0.33)), 1.0);
-    outGlow = vec4(glow > 0.0 ? shine * gameFogFade(dist) : vec3(0.0), 1.0);
+    // no ink on what the fog hides (lava, sandstorms): the last pass doesn't know the fog any more
+    float clear_ = gameFogFade(dist);
+    outNote = vec4(glow, clear_ < 0.25 ? KIND_THIN : kind, dot(outColor.rgb, vec3(0.33)), 1.0);
+    outGlow = vec4(glow > 0.0 ? shine * clear_ : vec3(0.0), 1.0);
 }
 #endif
