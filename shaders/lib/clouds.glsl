@@ -1,26 +1,34 @@
-// Clouds: a few big brush strokes with colours of their own that lie over each other. White paper shows through
-// the first, the others are washes of pigment. One look at the dome.
-// (Jake: grey ones first, then "more colorful". They must stay clearly lighter than a purple sky.)
-// Clouds with shapes and depth were tried twice and cost far too many frames.
-vec3 toClouds(vec3 dir) { return drifting(dir * vec3(1.0, 2.1, 1.0), frameTimeCounter * 0.0042); }
+// Clouds: separate banks of white paint with wide open sky between them, from a map of their own (clouds.png,
+// made by tools/make_textures.py, wrapped round a ball like the dome). One look. They circle slowly and stay
+// upright, so their flat feet stay down.
+// Jake: "more white", at sunrise and sunset "a bit more color", "large open areas of sky". Clouds with real
+// shapes and depth were tried twice and cost far too many frames.
+uniform sampler2D cloudMap;
 
-// d: from toClouds. up: how high over the horizon. Gives the three strokes, and their dark edges
-void cloudStrokes(vec3 d, float up, out vec3 wet, out vec3 rim) {
-    wet = rim = vec3(0.0);
-    float low = smoothstep(0.03, 0.15, up); // they run out into the haze
-    if (low <= 0.0) return;
-    vec3 h = domeAt(d).xyz - (vec3(0.65, 0.73, 0.77) - (float(CLOUD_AMOUNT) - 100.0) * 0.003 - rainStrength * 0.36);
-    wet = smoothstep(-0.016, 0.016, h);
-    rim = wet * exp(-max(h, 0.0) / 0.026);
-    wet *= low;
+vec3 toClouds(vec3 dir) {
+    float a = frameTimeCounter * 0.0022, c = cos(a), s = sin(a);
+    return vec3(dir.x * c - dir.z * s, dir.y, dir.x * s + dir.z * c);
+}
+
+// d: from toClouds. up: how high over the horizon. x the cloud, y the thin wash round it, z its dark edge
+vec3 cloudShape(vec3 d, float up, out vec3 map) {
+    map = vec3(0.0);
+    float low = smoothstep(0.0, 0.06, up); // they run out into the haze
+    if (low <= 0.0) return vec3(0.0);
+    map = texture(cloudMap, onBall(d)).rgb;
+    float h = map.r - 1.0 + mix(0.22 * float(CLOUD_AMOUNT) * 0.01, 0.90, rainStrength), wet = smoothstep(-0.010, 0.010, h);
+    return vec3(wet * low, smoothstep(0.0, 0.012, h + 0.075 * (map.b - 0.35)) * low, wet * exp(-max(h, 0.0) / 0.020));
 }
 // how much of what is behind them is gone
-float cloudCover(vec3 wet) { return 1.0 - (1.0 - 0.88 * wet.x) * (1.0 - 0.82 * wet.y) * (1.0 - 0.78 * wet.z); }
+float cloudCover(vec3 shape) { return max(shape.x * 0.95, shape.y * 0.26); }
 
 vec3 cloudOver(vec3 sky, vec3 d, float up, vec3 light, vec3 warm, vec3 cool) {
-    vec3 wet, rim;
-    cloudStrokes(d, up, wet, rim);
-    sky = mix(sky, light * (1.0 - 0.13 * rim.x), wet.x * 0.88);
-    sky = mix(sky, warm * (1.0 - 0.15 * rim.y), wet.y * 0.82);
-    return mix(sky, cool * (1.0 - 0.15 * rim.z), wet.z * 0.78);
+    vec3 map, shape = cloudShape(d, up, map);
+    if (shape.y <= 0.0) return sky; // most of the sky
+    // the foot lies in the shade, a wash of colour runs through the middle, the top is left white
+    float shade = map.g + (map.b - 0.5) * 0.24;
+    vec3 c = mix(light, warm, smoothstep(0.56, 0.52, shade) * 0.80);
+    c = mix(c, cool, smoothstep(0.36, 0.32, shade) * 0.80);
+    c *= 1.0 - 0.08 * shape.z - 0.05 * smoothstep(0.62, 0.66, map.b); // dark edges, and a stroke across here and there
+    return mix(sky, c, cloudCover(shape));
 }

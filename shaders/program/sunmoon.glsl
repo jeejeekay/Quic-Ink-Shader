@@ -72,9 +72,8 @@ void main() {
     }
     outColor = vec4(c.rgb, c.a * tint.a);
 #ifdef CLOUDS
-    vec3 wet, rim;
-    cloudStrokes(toClouds(ray), normalize(ray).y, wet, rim);
-    outColor.a *= 1.0 - cloudCover(wet) * 0.80; // it shines through a little
+    vec3 map;
+    outColor.a *= 1.0 - cloudCover(cloudShape(toClouds(ray), normalize(ray).y, map)) * 0.85; // it shines through a little
 #endif
 }
 #endif

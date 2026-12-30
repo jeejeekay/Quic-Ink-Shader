@@ -41,9 +41,9 @@ void skyAccents(vec4 t, out vec3 a, out vec3 b) {
 
 // clouds: lit paper, and two washes over it. The first must stand out from the sky at every hour
 void cloudColors(vec4 t, float rain, out vec3 light, out vec3 warm, out vec3 cool) {
-    light = TIMES(0xfffdf4, 0xffe6c2, 0xffeaf2, 0x5a69a6);
-    warm = TIMES(0xffd2cc, 0xff9a86, 0xffb3d6, 0x6a55a8);
-    cool = TIMES(0xa9b8f8, 0xb0709c, 0xb49cee, 0x3a6f98);
+    light = TIMES(0xffffff, 0xffeed2, 0xfff0f4, 0x6f7dae);
+    warm = TIMES(0xf3f3f1, 0xffba94, 0xffc6dc, 0x545f98);
+    cool = TIMES(0xd9dee6, 0xcf8aa2, 0xc4a4e2, 0x3e4a80);
     vec3 grey = vec3(0.30, 0.40, 0.24);
     light = mix(light, dot(light, grey) * vec3(0.84, 0.88, 0.94), rain * 0.8);
     warm = mix(warm, dot(warm, grey) * vec3(0.80, 0.82, 0.92), rain * 0.8);
