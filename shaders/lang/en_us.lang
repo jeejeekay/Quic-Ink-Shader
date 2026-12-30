@@ -1,5 +1,15 @@
 screen.WATER_SCREEN=Water
 screen.GLOW_SCREEN=Glow
+screen.SKY_SCREEN=Sky
+
+option.SKY=Painted sky
+option.SKY.comment=A watercolour sky with its own sun and moon, and purple sunrises. Only in the overworld. Off: the sky of the game.
+option.SKY_WASH=Watercolour
+option.SKY_WASH.comment=How strong the brush strokes in the sky are.
+option.SUN_SIZE=Sun and moon
+option.SUN_SIZE.comment=How big the sun and the moon are.
+suffix.SKY_WASH= %
+suffix.SUN_SIZE= %
 
 option.WATER=Ink water
 option.WATER.comment=Turquoise over a bright floor, deeper and darker, and a veil that hides what sinks. Off: the water of the game.

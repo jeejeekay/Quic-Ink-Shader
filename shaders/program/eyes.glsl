@@ -16,7 +16,7 @@ void main() {
     gl_Position = ftransform(); // the same sum as the stand-ins use, or layers on a mob flicker
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     tint = gl_Color;
-    seenPos = mat3(gbufferModelViewInverse) * view.xyz;
+    seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     viewDist = -view.z;
 }
 #endif
@@ -44,7 +44,7 @@ void main() {
     float glow = max(color.r, max(color.g, color.b));
     if (alphaTestRef > 0.05) {
         color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);
-        outColor = vec4(gameFog(color.rgb, dist) * color.a, color.a);
+        outColor = vec4(gameFog(color.rgb, dist, seenPos) * color.a, color.a);
         glow *= color.a;
     } else {
         outColor = vec4(color.rgb * gameFogFade(dist), 0.0);

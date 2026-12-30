@@ -11,10 +11,15 @@
 #define WATER_SHINE 100 // [0 25 50 75 100 125 150]
 #define WATER_BIOME 0 // [0 10 20 25 30 40 50 60 70 80 90 100]
 
+// ---- Sky
+#define SKY // The painted sky, with its sun and moon. Only in the overworld
+#define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
+#define SUN_SIZE 100 // [50 75 100 125 150 175]
+
 // ---- Glow
 #define GLOW // A soft halo round everything that glows
 #define GLOW_BLOCK_ENTITIES // Lava in tanks and other bright things that move
-#define GLOW_STRENGTH 100 // [25 50 75 100 125 150 200 250 300]
+#define GLOW_STRENGTH 250 // [25 50 75 100 125 150 200 250 300]
 #define GLOW_WIDTH 100 // [0 25 50 75 100 125 150 200]
 #define GLOW_LIFE 100 // [0 25 50 75 100 125 150 200]
 #define LAVA // Lava that flows and breathes

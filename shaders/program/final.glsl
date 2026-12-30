@@ -12,7 +12,7 @@ flat out vec3 water3;
 void main() {
     gl_Position = ftransform();
     uv = gl_MultiTexCoord0.xy;
-    waterColors(timeOfDay(sin(sunAngle * 6.2831853)), water0, water1, water2, water3);
+    waterColors(timeOfDay(sunAngle), water0, water1, water2, water3);
 }
 #endif
 
@@ -51,11 +51,11 @@ vec3 dive(vec3 color) {
     float shaft = texture(ripples, side * 0.8 + vec2(0.0, up * 0.0012)).b * 0.6 + texture(ripples, side * 1.4 + vec2(0.61, up * -0.001)).b * 0.5;
     shaft = smoothstep(0.55, 0.85, shaft) * smoothstep(-22.0, 38.0, up);
     float time = frameTimeCounter, edge;
-    Strokes big = strokesAt(side * 15.0 + vec2(time * 0.10, up * 0.34 - time * 0.14), vec2(0.0), 38.0, time, vec4(0.0, 2.0, 4.0, 1.0));
-    Strokes small = strokesAt(side.yx * 11.0 + vec2(up * 0.22 + time * 0.12, 0.0), vec2(0.0), 15.0, time, vec4(3.0, 0.5, 5.0, 2.0));
+    Strokes big = strokesAt(side * 15.0 + vec2(time * 0.10, up * 0.34 - time * 0.14), 38.0, 0.02, time, vec4(0.0, 2.0, 4.0, 1.0));
+    Strokes small = strokesAt(side.yx * 11.0 + vec2(up * 0.22 + time * 0.12, 0.0), 15.0, 0.02, time, vec4(3.0, 0.5, 5.0, 2.0));
     const float wet = float(WATER_WASH) * 0.01;
     float t = washes(0.58 - up / 66.0 - shaft * 0.2 + (big.hills.z - 0.5) * 0.35 * wet, 6.0, edge);
-    vec3 ink = glaze(ramp4(water0, water1, water2, water3, t), thickness(big, small, 0.75 * wet) + edge * 0.35 * wet) + grain(gl_FragCoord.xy);
+    vec3 ink = glaze(ramp4(water0, water1, water2, water3, t), thickness(big, small, 0.75 * wet, 1.0) + edge * 0.35 * wet) + grain(gl_FragCoord.xy);
     float open = max(smoothstep(0.0, 200.0, float(eyeBrightnessSmooth.y)), nightVision * 0.7);
     ink *= (0.10 + 0.90 * open) * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor);
     return mix(color, ink, smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), dist));

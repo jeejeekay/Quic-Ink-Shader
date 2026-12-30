@@ -3,6 +3,7 @@
 //
 // paint.png holds four maps of hills. Cut one at a height and what stands out is the shape of a stroke.
 // One look at the picture gives four strokes, which is why this costs so little.
+#include "/lib/paper.glsl"
 uniform sampler2D paint;
 
 struct Strokes {
@@ -11,26 +12,27 @@ struct Strokes {
     vec4 rim;     // 1 at its edge, on the inside
 };
 
-// at: where, in blocks. push: how far the swell shoves the paint there. size: how many blocks the maps span. Farther off they span more, so that strokes
-// never get too fine to draw: nothing flickers at the horizon
-Strokes strokesAt(vec2 at, vec2 push, float size, float time, vec4 phase) {
-    float step_ = length(max(abs(dFdx(at)), abs(dFdy(at)))); // (without the push, which jumps about)
-    float lod = max(log2(step_ * 1000.0 / size + 0.0001), -1.0), near_ = exp2(-floor(lod));
-    at += push * exp2(-max(lod, 0.0)); // far strokes are bigger, so they need a calmer sea
+// at: where, in blocks. size: how many blocks the maps span, always the same, or strokes would change as
+// you walk. pixel: how many blocks one pixel covers there, for soft edges far off
+Strokes strokesAt(vec2 at, float size, float pixel, float time, vec4 phase) {
     Strokes s;
-    // the second look is the next level's first one, or a line would show where the levels meet
-    s.hills = mix(texture(paint, at / size * near_), texture(paint, at / size * near_ * 0.5), fract(lod));
+    s.hills = texture(paint, at / size);
     vec4 h = s.hills - (0.53 + 0.09 * sin(time * vec4(0.41, 0.33, 0.37, 0.29) + phase));
-    vec4 w = clamp(fwidth(s.hills), 0.003, 0.2) * 1.1;
+    float w = clamp(pixel * 9.0 / size, 0.002, 0.30);
     s.wet = smoothstep(-w, w, h);
-    s.rim = s.wet * exp(-max(h, 0.0) / (0.022 + w));
+    s.rim = s.wet * exp(-max(h, 0.0) / (0.022 + w)) * (0.022 / (0.022 + w * 0.6));
     return s;
 }
 
-// How thickly the paint lies: 1 is the colour as given, less is paler, more is deeper
-float thickness(Strokes big, Strokes small, float amount) {
+Strokes blend(Strokes a, Strokes b, float t) {
+    return Strokes(mix(a.hills, b.hills, t), mix(a.wet, b.wet, t), mix(a.rim, b.rim, t));
+}
+
+// How thickly the paint lies: 1 is the colour as given, less is paler, more is deeper. fine: how much the
+// small strokes count
+float thickness(Strokes big, Strokes small, float amount, float fine) {
     float t = dot(big.wet, vec4(0.26, 0.22, 0.20, -0.30)) + dot(big.rim, vec4(0.34, 0.28, 0.26, 0.42));
-    t += dot(small.wet, vec4(0.12, -0.13, 0.09, 0.0)) + dot(small.rim, vec4(0.15, 0.18, 0.10, 0.0));
+    t += (dot(small.wet, vec4(0.12, -0.13, 0.09, 0.0)) + dot(small.rim, vec4(0.15, 0.18, 0.10, 0.0))) * fine;
     return max(1.0 + (t - 0.28) * amount, 0.15);
 }
 

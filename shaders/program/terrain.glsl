@@ -16,6 +16,7 @@ out vec2 place;
 uniform vec3 cameraPosition;
 uniform float frameTimeCounter;
 #include "/lib/glow.glsl"
+#include "/lib/paper.glsl"
 
 void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
@@ -23,11 +24,11 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = gl_Color;
-    seenPos = mat3(gbufferModelViewInverse) * view.xyz;
+    seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     viewDist = -view.z;
     blockId = int(mc_Entity.x + 0.5);
     vec3 world = seenPos + cameraPosition; // where on the lava: falls run down
-    place = abs(gl_Normal.y) > 0.5 ? world.xz : vec2(world.x + world.z, world.y * 0.8 + frameTimeCounter * 0.9 * float(GLOW_LIFE) * 0.01);
+    place = paperAt(world);
     life = blockId == ID_GLOW ? breath(world, frameTimeCounter) : 1.0;
 }
 #endif
@@ -70,7 +71,7 @@ void main() {
     }
 #ifdef LAVA
     else if (blockId == ID_LAVA) {
-        color.rgb = liveLava(pic.rgb, place, length(seenPos), 1.0, shine);
+        color.rgb = liveLava(pic.rgb, place, length(seenPos), shine);
         glow = 1.0;
     }
 #else
@@ -79,7 +80,7 @@ void main() {
         shine = pic.rgb * vec3(1.0, 0.80, 0.55) * 0.8;
     }
 #endif
-    outColor = vec4(gameFog(color.rgb, dist), color.a);
+    outColor = vec4(gameFog(color.rgb, dist, seenPos), color.a);
     outNote = vec4(glow, KIND_BLOCK, viewDist, dot(outColor.rgb, vec3(0.33)));
     outGlow = vec4(glow > 0.0 ? shine * gameFogFade(dist) : vec3(0.0), 1.0);
 }

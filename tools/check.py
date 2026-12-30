@@ -28,7 +28,7 @@ def patch(src, name, stage):
     if name.startswith('clrwl'): # Colorwheel swaps these words for its own texture, wherever they stand
         src = re.sub(r'uniform sampler2D (tex|gtexture);', 'uniform sampler2D flw_diffuseTex;', src); src = '\n'.join(l if re.match(r'\w+ \w+\(', l) else re.sub(r'\b(tex|gtexture)\b', 'flw_diffuseTex', l) for l in src.split('\n'))
     for a, b in SUB.items(): src = src.replace(a, b)
-    head = '#version 410 core\n' + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
+    head = '#version 410 core\n' + ''.join(f'#define MC_RENDER_STAGE_{k} {i}\n' for i, k in enumerate('NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID'.split())) + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
     return src.replace('#version 330 compatibility', head, 1)
 def program(ctx, world, name, opts={}):
     try: return ctx.program(*(patch(expand(f'world_{world}/{name}.{e}', opts), name, e) for e in ('vsh', 'fsh')))
@@ -40,8 +40,8 @@ def main():
     ctx = moderngl.create_standalone_context(backend='egl'); n = 0
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
-        for name in names:
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0}, {'GLOW': False, 'LAVA': False}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite') else ({},): program(ctx, w.name[6:], name, o); n += 1
+        for name in sorted({f.stem for f in w.iterdir()}):
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0}, {'GLOW': False, 'LAVA': False}, {'SKY': False}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H

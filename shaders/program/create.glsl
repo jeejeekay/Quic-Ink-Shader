@@ -11,7 +11,7 @@ void main() {
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
     gl_Position = ftransform();
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
-    seenPos = mat3(gbufferModelViewInverse) * view.xyz;
+    seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
     viewDist = -view.z;
 }
 #endif
@@ -41,7 +41,7 @@ void main() {
     float glow = selfLit(light.x, color.rgb), dist = fogDistance(seenPos);
     outGlow = vec4(color.rgb * glow * gameFogFade(dist), color.a);
     color.rgb *= texture(lightmap, light).rgb;
-    color.rgb = gameFog(color.rgb, dist);
+    color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
     outNote = vec4(glow, KIND_CREATE, viewDist, dot(color.rgb, vec3(0.33)));
 }
