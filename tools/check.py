@@ -13,7 +13,7 @@ def expand(path, opts, seen=()):
             assert m[1] not in seen, f'{m[1]} includes itself'
             out.append(expand(m[1], opts, (*seen, m[1])))
         else:
-            m = re.match(r'#define (\w+)( \S+ // \[| *//|$)', line)
+            m = re.match(r'(?://)?#define (\w+)( \S+ // \[| *//|$)', line)
             if m and m[1] in opts: line = '' if opts[m[1]] is False else f'#define {m[1]} ' + ('' if opts[m[1]] is True else str(opts[m[1]]))
             out.append(line)
     return '\n'.join(out)
@@ -48,11 +48,11 @@ def put(p, **kw):
     for k, v in kw.items():
         if k in p: p[k].write(v) if isinstance(v, bytes) else setattr(p[k], 'value', v)
 def main():
-    ctx = moderngl.create_standalone_context(backend='egl'); n = 0
+    ctx = moderngl.create_standalone_context(backend='egl'); n = 0; ctx.gc_mode = 'auto' # or it runs out of memory
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': True}, {'LIVING_LIQUIDS': True, 'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H

@@ -17,9 +17,6 @@ out vec2 place;
 #include "/lib/glow.glsl"
 #include "/lib/paper.glsl"
 #include "/lib/blocks.glsl"
-#ifndef CUTOUT
-#include "/lib/shore.glsl"
-#endif
 #ifdef CUTOUT
 in vec4 mc_midTexCoord;
 uniform sampler2D gtexture;
@@ -35,16 +32,10 @@ void main() {
     blockId = int(mc_Entity.x + 0.5);
     place = vec2(0.0);
     life = 1.0;
-#if defined WATER_EDGE && !defined CUTOUT
-    land = vec3(0.0);
-#endif
     if (blockId >= ID_GLOW) { // what glows, and liquids: they need to know where in the world they are
         vec3 world = seenPos + cameraPosition;
         place = paperAt(world);
         if (blockId == ID_LAVA) place = lavaFlow(place, frameTimeCounter); // falls run down
-#if defined WATER_EDGE && !defined CUTOUT
-        if (gl_Normal.y > 0.5 && blockId > ID_LIQUIDS && blockId < ID_TANK_PIPE) land = landAt(world.y, 1.0 - gl_Color.a);
-#endif
         if (blockId == ID_GLOW) life = breath(world, frameTimeCounter);
     }
     lmcoord.x = withHeld(lmcoord.x, seenPos);
@@ -76,9 +67,6 @@ flat in int blockId;
 flat in float kind;
 in float life;
 in vec2 place;
-#ifndef CUTOUT
-#include "/lib/shore.glsl"
-#endif
 
 /* RENDERTARGETS: 0,4,6 */
 layout(location = 0) out vec4 outColor;
@@ -88,9 +76,7 @@ layout(location = 2) out vec4 outGlow;
 void main() {
     vec4 pic = texture(gtexture, texcoord);
 #ifdef CUTOUT
-    // (Embeddium has no layer for the outer glass of fish tanks and puts it here, where nothing can be see-through:
-    // it hid water and fish. Only its brightest edge stays)
-    if (pic.a < (blockId >= ID_TANK_PIPE ? 0.5 : 0.1)) discard;
+    if (pic.a < 0.1) discard;
 #endif
     vec3 color = pic.rgb * tint;
     float glow = 0.0, inner = 0.0, dist = fogDistance(seenPos);
@@ -111,19 +97,20 @@ void main() {
             shine = pic.rgb * vec3(1.0, 0.80, 0.55) * 0.8;
         }
 #endif
-#ifdef WATER
+#ifdef LIVING_LIQUIDS
         else if (blockId > ID_LIQUIDS && blockId < ID_TANK_PIPE) { // liquids the game draws as solid: oil, fuels, acid
             Liquid l = liquidOf(blockId - ID_LIQUIDS);
             float far_ = length(seenPos);
-            vec4 hills = texture(paint, (place + downhill(frameTimeCounter, 0.35)) / 22.0), painted = liquidPaint(l, hills, clamp(far_ * 0.003, 0.010, 0.25), frameTimeCounter);
-#if defined WATER_EDGE && !defined CUTOUT
-            if (land.x > 0.0 && far_ < 110.0) liquidRim(painted, l, shoreAt() * 0.5, 0.075, hills.w, 0.006 + far_ * 0.0012);
-#endif
-            color = painted.rgb;
-            color *= mix(1.0, max(tint.r, max(tint.g, tint.b)), 0.5);
+            vec4 hills = texture(paint, (place + downhill(frameTimeCounter, 0.35)) / 22.0);
+            color = liquidPaint(l, hills, clamp(far_ * 0.003, 0.010, 0.25), frameTimeCounter).rgb * mix(1.0, max(tint.r, max(tint.g, tint.b)), 0.5);
             glow = l.glow;
             shine = color * glow;
             inner = glow * 1.4; // lit from within
+        }
+#else
+        else if (blockId == ID_LIQUIDS + LIQUID_ACID) { // the game's own acid, with a soft glow
+            glow = ACID_GLOW;
+            shine = color * glow;
         }
 #endif
     }

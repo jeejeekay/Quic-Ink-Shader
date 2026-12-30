@@ -119,22 +119,27 @@ void main() {
         color.rgb = mix(color.rgb, vec3(1.0, 0.55, 0.14), 0.25) * mix(1.0, shade, 0.35); // small and under glass: keep it bright
     }
 #endif
-#ifdef WATER
-    if (fluid >= 0 || molten) {
-        Liquid l = Liquid(vec3(0.62, 0.12, 0.05), vec3(1.0, 0.5, 0.1), vec3(1.0, 0.86, 0.42), 1.0, 1.0);
-        vec4 hills = tankHills(onDome, frameTimeCounter);
-        float soft = clamp(viewDist * 0.0025, 0.012, 0.20);
-        if (!molten) { // the same paint as the sea, in small
-            l = liquidOf(fluid);
-            color = liquidPaint(l, hills, soft, frameTimeCounter);
-            glow = l.glow;
-            shine = color.rgb * glow;
-        }
-        if (brink.x + brink.y + brink.z + brink.w > 0.0) liquidRim(color, l, tankEdge(fract(onDome.xz), brink), 0.075, hills.w, 0.006 + viewDist * 0.0012);
-    }
+#ifdef LIVING_LIQUIDS
+    bool painted = fluid >= 0;
+#else
+    bool painted = fluid == LIQUID_WATER;
 #endif
+#ifndef WATER
+    painted = false;
+#endif
+    if (painted) { // the same paint as the sea, in small
+        Liquid l = liquidOf(fluid);
+        vec4 hills = tankHills(onDome, frameTimeCounter);
+        color = liquidPaint(l, hills, clamp(viewDist * 0.0025, 0.012, 0.20), frameTimeCounter);
+        glow = l.glow;
+        if (fluid == LIQUID_WATER && brink.x + brink.y + brink.z + brink.w > 0.0) liquidRim(color, l, tankEdge(fract(onDome.xz), brink), 0.075, hills.w, 0.006 + viewDist * 0.0012);
+        shine = color.rgb * glow;
+    } else if (fluid == LIQUID_ACID) {
+        glow = ACID_GLOW;
+        shine = color.rgb * glow;
+    }
     outGlow = vec4(shine * gameFogFade(dist) * color.a, color.a);
-    color.rgb *= max(texture(lightmap, lmcoord).rgb, vec3(fluid >= 0 ? glow * 1.4 : 0.0)); // acid is lit from within
+    color.rgb *= max(texture(lightmap, lmcoord).rgb, vec3(painted ? glow * 1.4 : 0.0)); // acid is lit from within
     color.rgb = gameFog(color.rgb, dist, seenPos);
     outColor = color;
     outNote = vec4(glow, KIND_BLOCK, dot(color.rgb, vec3(0.33)), 1.0);

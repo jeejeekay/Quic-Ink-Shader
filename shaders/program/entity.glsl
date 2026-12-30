@@ -42,6 +42,9 @@ void main() {
         vec3 normal = gl_Normal * mat3(gbufferModelView);
         tint.rgb *= min(1.0, (max(0.0, dot(lampA, normal)) + max(0.0, dot(lampB, normal))) * 0.6 + 0.4);
     }
+#ifdef GLOW_BEAMS
+    // (Oculus only offers a switch that a program asks about in this way)
+#endif
 #if !defined HAND && defined GLOW_BEAMS
     // Light 15 means "at full brightness": beams, warnings, sparks, flames (and whoever stands in fire)
     full = step(239.0, gl_MultiTexCoord1.x);
@@ -88,7 +91,9 @@ void main() {
         // Quicreate's beams and orbs are built of plain white squares in a colour: all of them glows. Of other things
         // only what is bright and has a colour, or smoke, name tags and white mobs would
         float most = max(color.r, max(color.g, color.b)), least = min(color.r, min(color.g, color.b));
-        shine = color.rgb * full * color.a * (textureSize(gtexture, 0).x <= 8 ? 0.85 * most : 0.9 * glowOf(color.rgb) * smoothstep(0.20, 0.55, 1.0 - least / max(most, 0.01)));
+        // A laser is far brighter than any lamp; you know it by its strong colour (jets of water are paler)
+        float power = 0.85 * most * (1.0 + step(0.575, 1.0 - least / max(most, 0.01)) * float(BEAM_STRENGTH) * 0.10);
+        shine = color.rgb * full * color.a * (textureSize(gtexture, 0).x <= 8 ? power : 0.9 * glowOf(color.rgb) * smoothstep(0.20, 0.55, 1.0 - least / max(most, 0.01)));
     }
 #endif
     color.rgb *= texture(lightmap, lmcoord).rgb;

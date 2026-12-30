@@ -70,24 +70,32 @@ uniform float viewHeight;
 // Soft ink along the edges of things. One over the distance changes evenly across any flat side, so a
 // pixel is just the average of three around it, unless there is an edge: of a thing against what lies behind it, or
 // between two sides. Only the nearer pixel gets ink. Broken up by the paint map, which lies still in the world
+float edgeAt(float r, float w, float scale, float shift, vec2 px) { // r: how wide, in pixels
+    // whole pixels whose middle is exactly here, or slanting ground would get lines
+    float a = floor(r * 0.5);
+    float sum = texture(depthtex1, uv + vec2(0.0, r) * px).r + texture(depthtex1, uv - vec2(r, a) * px).r + texture(depthtex1, uv + vec2(r, a - r) * px).r;
+    // how much an edge stands out goes by the angle that a pixel covers, not by the distance or the width of the line
+    float pixel = 2.0 / (gbufferProjection[1][1] * viewHeight);
+    return smoothstep(0.45 * pixel, 1.3 * pixel, 3.0 - (sum * 2.0 + 3.0 * (shift - 1.0)) / (scale * w));
+}
 vec3 ink(vec3 color) {
     float d = texture(depthtex1, uv).r;
     if (d >= 1.0) return color;
     float scale = gbufferProjection[3][2], shift = gbufferProjection[2][2], w = (d * 2.0 - 1.0 + shift) / scale; // one over the distance
-    if (w > 1.1 || w < 0.0125) return color; // the hand; far off
-    // whole pixels whose middle is exactly here, or slanting ground would get lines. Two pixels wide, four on 4K
-    vec2 px = max(floor(viewHeight / 1440.0 + 0.5), 1.0) / vec2(viewWidth, viewHeight), rim = min(uv, 1.0 - uv) - 2.0 * px;
+    if (w > 1.1 || w < 0.0179) return color; // the hand; far off
+    // thick close by, thin and then gone with the distance: over four pixels at 3 blocks, two at 10 (at 1440 lines)
+    float wide = (1.0 + 3.4 * min(w * 3.2, 1.0)) * max(viewHeight / 1440.0, 0.75), r = max(ceil(wide), 2.0);
+    vec2 px = 1.0 / vec2(viewWidth, viewHeight), rim = min(uv, 1.0 - uv) - r * px;
     if (min(rim.x, rim.y) < 0.0) return color; // nothing to compare with
-    float sum = texture(depthtex1, uv + vec2(0.0, 2.0) * px).r + texture(depthtex1, uv + vec2(-2.0, -1.0) * px).r + texture(depthtex1, uv + vec2(2.0, -1.0) * px).r;
-    sum = (sum * 2.0 + 3.0 * (shift - 1.0)) / scale;
-    float line = smoothstep(0.0040, 0.0160, 3.0 - sum / w);
+    float line = edgeAt(r, w, scale, shift, px);
     if (line <= 0.0) return color; // nearly all of the picture
     float kind = texture(colortex4, uv).g;
     if (abs(kind - KIND_THIN) < 0.05 || texture(depthtex0, uv).r < d) return color; // leaves; under water
+    line = max(edgeAt(r - 1.0, w, scale, shift, px), line * clamp(wide - r + 1.0, 0.0, 1.0)); // the outermost pixel only by half, or the width would jump
     vec4 p = gbufferProjectionInverse * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
     vec3 world = (gbufferModelViewInverse * vec4(p.xyz / p.w, 1.0)).xyz + cameraPosition;
     float broken = 0.45 + 0.75 * smoothstep(0.25, 0.75, texture(paint, paperAt(world) / 19.0).x);
-    line *= min(broken, 1.0) * float(INK_EDGES) * 0.01 * 1.15 * (1.0 - smoothstep(0.02857, 0.0125, w));
+    line *= min(broken, 1.0) * float(INK_EDGES) * 0.01 * 1.15 * smoothstep(0.0179, 0.10, w);
     return mix(color, color * color * vec3(0.55, 0.48, 0.66), min(line, 1.0));
 }
 #endif
@@ -116,7 +124,16 @@ void main() {
 #ifdef GLOW
     // the halo. Never brighter than white, and quiet where the picture is bright already
     vec3 halo = texture(colortex8, uv).rgb * float(GLOW_STRENGTH) * 0.01 * (1.0 - blindness);
-    color += (1.0 - color) * (1.0 - exp(-halo)) + grain(gl_FragCoord.xy) * step(0.001, halo.r + halo.g + halo.b);
+    // Next to a laser even a bright wall takes on its colour, and the glow stays in that colour however strong it is
+    float most = max(halo.r, max(halo.g, halo.b));
+    vec3 add = 1.0 - exp(-halo);
+    if (most > 1.2) {
+        float strong = smoothstep(1.2, 5.0, most);
+        vec3 hue = halo / most;
+        add = mix(add, hue * (1.0 - exp(-most)), strong);
+        color *= mix(vec3(1.0), 0.25 + 0.75 * hue, strong * 0.85);
+    }
+    color += (1.0 - color) * add + grain(gl_FragCoord.xy) * step(0.001, halo.r + halo.g + halo.b);
 #endif
 #if TEST_VIEW == 1
     // What the pack knows. Grey: blocks, green: Create, pink: everything the game draws by itself

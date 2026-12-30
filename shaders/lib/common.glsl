@@ -12,7 +12,7 @@
 const int colortex0Format = RGBA8;
 const int colortex4Format = RGBA8;
 const int colortex5Format = RGBA16F;
-const int colortex6Format = RGBA8;
+const int colortex6Format = R11F_G11F_B10F; // a laser is many times brighter than a lamp
 const int colortex7Format = R11F_G11F_B10F;
 const int colortex8Format = R11F_G11F_B10F;
 */
@@ -47,6 +47,7 @@ const bool colortex8Clear = false;
 #define LIQUID_GAS 6
 #define LIQUID_VOID 7
 #define LIQUID_LAVA 8
+#define ACID_GLOW 0.30
 
 bool near(float a, float b) { return abs(a - b) < 0.2; }
 
