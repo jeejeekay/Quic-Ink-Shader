@@ -41,4 +41,35 @@ void airColors(float angle, out vec3 when, out vec3 c0, out vec3 c1, out vec3 c2
     cloudy = THREE(0xffffff, 0xffe4f0, 0x4a6484); dusk = HEX(0xffe2b8);
 #endif
 }
+
+#if defined FSH && defined PAINT_GLSL
+// The painted sky, from the horizon up
+vec3 airSky(vec3 dir, vec3 when, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 cloudy, vec3 dusk) {
+    const float wet = float(SKY_WASH) * 0.01;
+    float time = frameTimeCounter, up = max(dir.y, 0.0);
+    vec2 at = dir.xz / (up + 0.28) * 9.0;
+    Strokes big = strokesAt(at * AIR_STRETCH + time * AIR_WIND, 34.0, 0.02, time * 0.25, vec4(0.0, 2.0, 4.0, 1.0));
+    Strokes small = strokesAt(at.yx * AIR_STRETCH.yx + time * AIR_WIND.yx * 1.6, 17.0, 0.02, time * 0.3, vec4(3.0, 0.5, 5.0, 2.0));
+    float edge, haze = smoothstep(0.0, 0.14, up), h = washes(pow(up, 0.62) + (big.hills.z - 0.5) * 0.26 * wet * haze, 7.0, edge);
+    vec3 ink = glaze(ramp4(c0, c1, c2, c3, h), 1.0 + (thickness(big, small, 0.55, 0.6) - 1.0 + edge * 0.3) * wet * haze);
+    // round a low sun. On Mars it is blue
+    vec3 sun = sunAt(sunAngle);
+#ifdef WORLD_VENUS
+    sun.x = -sun.x; // runs backwards
+#endif
+    float to = max(dot(dir, sun), 0.0);
+    ink = mix(ink, dusk, when.y * (to * to * to * 0.55 + smoothstep(0.90, 1.0, to) * 0.35));
+    // dust, vapour or snow in broad soft washes
+    float veil = smoothstep(0.62 - AIR_CLOUDS * 0.45, 0.98 - AIR_CLOUDS * 0.35, big.hills.x * 0.65 + small.hills.y * 0.35) * haze;
+    ink = mix(ink, glaze(cloudy, 1.0 + 0.8 * small.wet.x), veil * (0.35 + 0.55 * AIR_CLOUDS));
+#ifdef WORLD_GLACIO
+    // northern lights: ribbons hanging over the ice, by night and a little at dusk
+    vec4 fold = texture(paint, at / 58.0 + time * vec2(0.0016, 0.0007));
+    float ribbon = exp(-abs(fold.x - 0.5) * 26.0) + 0.6 * exp(-abs(fold.w - 0.45) * 30.0);
+    ribbon *= (when.z + 0.35 * when.y) * smoothstep(0.08, 0.30, up) * (0.45 + 0.75 * small.hills.z);
+    ink += mix(HEX(0x3ff0a8), HEX(0xb060f0), smoothstep(0.35, 0.75, fold.y)) * ribbon * 0.62;
+#endif
+    return ink;
+}
+#endif
 #endif

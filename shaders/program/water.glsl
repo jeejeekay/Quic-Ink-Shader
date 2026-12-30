@@ -18,7 +18,7 @@ flat out float upward;
 out vec2 place;
 flat out int blockId;
 flat out vec2 fall; // how steeply a stream slopes, and where to
-out float sunk; // on a side: how far below the water's edge, in blocks
+out float sunk; // on a side: how far below the water's edge, 0.65 at its foot
 flat out float turned; // how much light this side or slope gets
 out float crest; // 1 where a side has open air above it, 0 where more water stands on it
 out float level_; // on top: how high the water stands in its block
@@ -51,9 +51,12 @@ void main() {
         vec2 half_ = abs(texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
         bool foot = texcoord.y > mc_midTexCoord.y;
         float high = foot ? half_.y / max(half_.x, 0.001) : level_;
-        crest = 1.0 - step(0.96, high);
+        // (a stream has open air above it even where it climbs to a drop beside it; only what falls and full sources may not)
+        crest = blockId > ID_WATER && blockId < ID_WATER + 8 ? 1.0 : 1.0 - step(0.96, high);
         if (foot) {
-            sunk = high;
+            // a share of the side's height, not blocks: its other corner may stand higher, which this one can't know, and then
+            // the line along the top would jump from block to block
+            sunk = 0.65;
             at.y -= 0.004; // the game leaves a gap below it, a row of dark dots
         }
     }

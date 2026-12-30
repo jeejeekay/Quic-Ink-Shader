@@ -21,11 +21,11 @@ vec3 fogTone(vec3 pos) {
 }
 #elif defined WORLD_VENUS
 #include "/lib/palette.glsl"
-#include "/lib/airs.glsl"
 #ifndef PLAIN_FOG // (Create's parts can't read our pictures)
 #include "/lib/dome.glsl"
 #include "/lib/paint.glsl"
 #endif
+#include "/lib/airs.glsl"
 // Venus: the game's fog goes black with the night. Here it is banks of sulphur that glow by themselves and
 // roll past. rgb the colour, a the hills that shape the banks
 vec4 murk(vec3 dir) {
@@ -45,6 +45,17 @@ vec4 murk(vec3 dir) {
     sun.x = -sun.x; // runs backwards
     float to = max(dot(dir, sun), 0.0);
     c = mix(c, vec3(1.0, 0.94, 0.72), to * to * to * to * 0.45 * (1.0 - when.z));
+    // Higher up the sky shows through. Far land takes on the same colours, so that it grows out of the fog: with the
+    // bright sulphur of the horizon all over it, a volcano would glow like gold in front of a night sky
+    vec3 seen = lifted(dir, horizonDip());
+    float open = smoothstep(0.06, 0.45, seen.y) * 0.85;
+    if (open > 0.0) {
+#ifdef PLAIN_FOG
+        c = mix(c, ramp4(c0, c1, c2, c3, pow(seen.y, 0.62)), open);
+#else
+        c = mix(c, airSky(seen, when, c0, c1, c2, c3, cloudy, dusk), open);
+#endif
+    }
     // dimmer in caves, and other fogs win: water, lava, blindness
     c *= 0.30 + 0.70 * smoothstep(0.0, 140.0, float(eyeBrightnessSmooth.y));
     return vec4(mix(c, fogColor, max(isEyeInWater == 0 ? 0.0 : 1.0, max(blindness, darknessFactor))), h.y);
