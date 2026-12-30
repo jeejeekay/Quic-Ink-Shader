@@ -30,10 +30,11 @@ void bendWorld(inout vec3 pos, inout vec4 view, inout vec4 clip) {
 }
 #endif
 
+uniform float steadyHeight; // see shaders.properties
 // How far below level the horizon lies, as the sine of the angle: more the higher you are
 float horizonDip() {
 #if defined WORLD_OVERWORLD || defined WORLD_MOON || defined WORLD_MARS || defined WORLD_VENUS || defined WORLD_MERCURY || defined WORLD_GLACIO
-    float h = max(cameraPosition.y - GROUND, 0.0), wide = max(far - CURVE_FLAT, 64.0), q = max(float(CURVE), 0.5) / (wide * wide);
+    float h = max(steadyHeight - GROUND, 0.0), wide = max(far - CURVE_FLAT, 64.0), q = max(float(CURVE), 0.5) / (wide * wide);
     float d = clamp(sqrt(h / q + CURVE_FLAT * CURVE_FLAT), CURVE_FLAT, max(far, CURVE_FLAT + 1.0)), slope = (h + q * (d - CURVE_FLAT) * (d - CURVE_FLAT)) / d;
     return slope / sqrt(1.0 + slope * slope);
 #else

@@ -57,7 +57,7 @@ vec3 fogTone(vec3 pos) { return fogColor; }
 // From high up the land fades much sooner, so that it melts into the haze instead of ending in a ring
 float fogBegin() {
 #ifdef CURVED
-    return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, cameraPosition.y - GROUND));
+    return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, steadyHeight - GROUND));
 #else
     return fogStart;
 #endif

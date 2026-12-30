@@ -46,7 +46,7 @@ suffix.SURFACE_BELOW= %
 suffix.WATER_WASH= %
 
 option.HELD_LIGHT=Light in the hand
-option.HELD_LIGHT.comment=Torches, lamps and other glowing blocks light up your surroundings while you hold them.
+option.HELD_LIGHT.comment=Torches, lamps and other glowing blocks light up your surroundings while you hold them, and shine in your hand.
 option.GLOW=Glow
 option.GLOW.comment=A soft halo in its own colour round everything that glows. Off is a little faster.
 option.LAVA=Living lava

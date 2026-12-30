@@ -28,7 +28,8 @@ def patch(src, name, stage):
     if name.startswith('clrwl'): # Colorwheel swaps these words for its own texture, wherever they stand
         src = re.sub(r'uniform sampler2D (tex|gtexture);', 'uniform sampler2D flw_diffuseTex;', src); src = '\n'.join(l if re.match(r'\w+ \w+\(', l) else re.sub(r'\b(tex|gtexture)\b', 'flw_diffuseTex', l) for l in src.split('\n'))
     for a, b in SUB.items(): src = re.sub(r'\b' + re.escape(a) + (r'\b' if a[-1].isalnum() else ''), lambda _: b, src)
-    if 'gl_FragData[0]' in src: src = src.replace('gl_FragData[0]', 'U_frag').replace('#version 330 compatibility', '#version 330 compatibility\nlayout(location = 0) out vec4 U_frag;', 1)
+    used = sorted(set(re.findall(r'gl_FragData\[(\d)\]', src)))
+    if used: src = re.sub(r'gl_FragData\[(\d)\]', r'U_frag\1', src).replace('#version 330 compatibility', '#version 330 compatibility' + ''.join(f'\nlayout(location = {i}) out vec4 U_frag{i};' for i in used), 1)
     head = '#version 410 core\n' + ''.join(f'#define MC_RENDER_STAGE_{k} {i}\n' for i, k in enumerate('NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID'.split())) + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
     return src.replace('#version 330 compatibility', head, 1)
 def program(ctx, world, name, opts={}):
