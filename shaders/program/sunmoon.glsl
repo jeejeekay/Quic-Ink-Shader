@@ -76,7 +76,7 @@ void main() {
     outColor = vec4(c.rgb, c.a * tint.a);
 #ifdef CLOUDS
     vec3 dir = normalize(ray);
-    if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR && c.a > 0.01) outColor.a *= 1.0 - cloudsAlong(dir, 1.0e6).a;
+    outColor.a *= 1.0 - cloudsAlong(dir).a * 0.85; // it shines through a little
 #endif
 }
 #endif

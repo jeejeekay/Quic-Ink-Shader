@@ -80,11 +80,8 @@ void main() {
     if (renderStage == MC_RENDER_STAGE_SKY) {
         vec3 dir = normalize(ray), color = paintedSky(dir);
 #ifdef CLOUDS
-        // from below. Above them, final draws them, over the sea
-        if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR) {
-            vec4 cloud = cloudsAlong(dir, 1.0e6);
-            color = color * (1.0 - cloud.a) + cloud.rgb;
-        }
+        vec4 cloud = cloudsAlong(dir);
+        color = color * (1.0 - cloud.a) + cloud.rgb;
 #endif
         outColor = vec4(color * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor) + grain(gl_FragCoord.xy), 1.0);
     } else if (renderStage == MC_RENDER_STAGE_STARS) {
@@ -94,7 +91,7 @@ void main() {
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
 #ifdef CLOUDS
         vec3 dir = normalize(ray);
-        if (dir.y > 0.012 && cameraPosition.y < CLOUD_FLOOR) outColor *= 1.0 - cloudsAlong(dir, 1.0e6).a;
+        outColor *= 1.0 - cloudsAlong(dir).a;
 #endif
     } else if (renderStage == MC_RENDER_STAGE_SUNSET || renderStage == MC_RENDER_STAGE_VOID) {
         discard; // painted already

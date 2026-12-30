@@ -95,7 +95,6 @@ uniform float frameTimeCounter;
 uniform float viewWidth;
 uniform float viewHeight;
 uniform mat4 gbufferProjection;
-uniform mat4 gbufferModelView;
 
 in vec2 texcoord;
 in vec2 lmcoord;
@@ -123,33 +122,6 @@ layout(location = 2) out vec4 outNote;
 #endif
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outGlow;
-
-#ifdef WATER_EDGE
-// Is there a block at this place, which is seen from the camera? Its pixel then shows something a little
-// nearer than the place itself; over open water it shows the ground, farther off
-float blockAt(vec3 pos) {
-    vec4 view = gbufferModelView * vec4(pos, 1.0), clip = gbufferProjection * view;
-    vec2 at = clip.xy / clip.w * 0.5 + 0.5;
-    if (clip.w <= 0.0 || at != clamp(at, 0.001, 0.999)) return 0.0;
-    vec4 back = gbufferProjectionInverse * vec4(vec3(at, texture(depthtex1, at).r) * 2.0 - 1.0, 1.0);
-    float seen = -back.z / back.w;
-    if (seen > -view.z + 0.02 || seen < -view.z - 3.0) return 0.0;
-    return sameSpot(texture(colortex4, at).b, seen) ? 1.0 : 0.0; // blocks only, or every fish would wear a collar
-}
-
-// How far it is to the shore, in blocks, up to half a block. Water lies in whole blocks, so only the next
-// side in x, the next in z and the corner between them can be near enough
-float shoreAt(vec3 world) {
-    vec2 in_ = fract(world.xz), side = step(0.5, in_) * 2.0 - 1.0, off = 0.5 - abs(in_ - 0.5);
-    vec3 pos = world - cameraPosition + vec3(0.0, 0.03, 0.0);
-    vec2 over_ = side * (off + 0.10);
-    float shore = 1.0;
-    if (blockAt(pos + vec3(over_.x, 0.0, 0.0)) > 0.5) shore = off.x;
-    if (blockAt(pos + vec3(0.0, 0.0, over_.y)) > 0.5) shore = min(shore, off.y);
-    if (shore > 0.99 && blockAt(pos + vec3(over_.x, 0.0, over_.y)) > 0.5) shore = length(off);
-    return shore;
-}
-#endif
 
 vec3 deepness(float t) { return ramp4(water0, water1, water2, water3, t); }
 
@@ -271,24 +243,14 @@ vec4 inkWater() {
     }
 #endif
 #ifdef WATER_EDGE
-    // where it meets the land: paper left white in a line that laps to and fro, a broken second line farther
-    // out, and pigment that has pooled between them
-    if (upward > 0.5 && far < 110.0) {
-        float shore = shoreAt(seenPos + cameraPosition);
-        if (shore < 0.6) {
-            float soft = 0.012 + pixel * 0.8, seen_ = 1.0 - smoothstep(60.0, 110.0, far);
-            float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0 + small.hills.x * 9.0);
-            vec4 ragged = texture(paint, at / 9.0 + slope * 0.004);
-            float wide = 0.10 + 0.14 * lap + 0.16 * ragged.x, second = wide + 0.13 + 0.05 * lap;
-            float foam = smoothstep(soft, -soft, shore - wide);
-            float line = smoothstep(0.022 + soft, 0.0, abs(shore - second)) * smoothstep(0.46, 0.54, ragged.y);
-            float pool = exp(-max(shore - wide, 0.0) / 0.10) * (1.0 - foam);
-            color = glaze(color, 1.0 + pool * 0.75 * seen_);
-            alpha = max(alpha, pool * 0.75 * seen_);
-            vec3 white_ = mix(lightest, vec3(1.0), 0.45) * lit * (0.55 + 0.45 * light);
-            float a = max(foam * (0.80 + 0.15 * ragged.z), line * 0.65) * seen_;
-            color = mix(color, white_, a);
-            alpha = max(alpha, a);
+    // where it is thin over the land it gets paler, with a soft, ragged border. Only from what this pixel
+    // knows itself: looking for blocks next to it broke off at the rim of the screen and behind the hand
+    if (upward > 0.5 && !creature && depth < 1.0) {
+        float thin_ = max(path * length(dir.xz), down);
+        if (thin_ < 0.9) {
+            float wide = 0.42 + 0.40 * texture(paint, at / 11.0).x + 0.08 * sin(time * 0.8 + big.hills.w * 12.0);
+            float pale = 1.0 - smoothstep(wide * 0.25, wide, thin_);
+            color = mix(color, mix(water0, vec3(1.0), 0.35) * lit, pale * 0.50);
         }
     }
 #endif

@@ -61,28 +61,6 @@ vec3 dive(vec3 color) {
     return mix(color, ink, smoothstep(float(DIVE_SIGHT) * 0.32, float(DIVE_SIGHT), dist));
 }
 
-#ifdef SKY
-#ifdef CLOUDS
-#ifdef WORLD_OVERWORLD
-#define CLOUDS_BELOW
-uniform float sunAngle;
-uniform vec3 cameraPosition;
-uniform float rainStrength;
-#include "/lib/clouds.glsl"
-// Flying above the clouds: they have to cover the sea, so they can't be part of the sky. Free down below
-vec3 cloudsBelow(vec3 color) {
-    float depth = texture(depthtex0, uv).r;
-    vec4 p = gbufferProjectionInverse * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
-    vec3 pos = p.xyz / p.w;
-    float dist = length(pos);
-    if (depth < 1.0 && dist < 1.0) return color; // the hand
-    vec4 cloud = cloudsAlong(mat3(gbufferModelViewInverse) * (pos / dist), depth < 1.0 ? dist : 1.0e6);
-    return color * (1.0 - cloud.a) + cloud.rgb;
-}
-#endif
-#endif
-#endif
-
 #ifdef GLOW
 uniform sampler2D colortex8;
 #endif
@@ -102,9 +80,6 @@ void main() {
     vec3 color = texture(colortex0, uv).rgb;
 #ifdef WATER
     if (isEyeInWater == 1) color = dive(color);
-#endif
-#ifdef CLOUDS_BELOW
-    if (cameraPosition.y >= CLOUD_FLOOR && isEyeInWater == 0 && blindness + darknessFactor < 0.01) color = cloudsBelow(color);
 #endif
 #ifdef GLOW
     // the halo. Never brighter than white, and quiet where the picture is bright already
