@@ -110,6 +110,6 @@ option.RAINBOW.comment=Stands across from the sun for a minute or two after the 
 option.MILKY_WAY=Milky Way
 option.MILKY_WAY.comment=A river of light in the night sky, painted, that turns with the stars.
 option.PLANETS=Planets at night
-option.PLANETS.comment=Mercury, Venus, Mars and Glacio move on from day to day. Mercury and Venus stay near the sun: look for them at dusk and dawn.
+option.PLANETS.comment=Mercury, Venus and Mars move on from day to day. Mercury and Venus stay near the sun: look for them at dusk and dawn.
 option.PLANET_SIZE=Size of the planets
 suffix.PLANET_SIZE= %
