@@ -71,7 +71,14 @@ void main() {
         float mean = foot ? 2.0 * half_v : 2.0 * (own - half_v), end = abs(gl_Normal.x) > 0.5 ? -sign(at_midBlock.z) : -sign(at_midBlock.x);
         open_ = blockId > ID_WATER && blockId < ID_WATER + 8 ? 1.0 : 1.0 - step(0.96, mean);
         brink = vec4(mean, foot ? 0.0 : (own - mean) * end, end, foot ? 0.0 : 1.0);
-        if (foot) at.y -= 0.004; // the game leaves a gap below it, a row of dark dots
+        // The game sets a side back by 0.001, and its mesh rounds that down to 2048ths: where two blocks of water meet in a corner
+        // the ground showed through a crack. Closed, but never quite up to the next block, or it would flicker with glass that
+        // stands there; so only close by, where the depth is fine enough
+        vec3 out_ = max(gl_Normal, 0.0) * 0.0014 + min(gl_Normal, 0.0) * 0.0009;
+        // (and a hair wider and higher than it is, so that no bright dots show along its edges)
+        out_ += vec3(abs(gl_Normal.z) * end, foot ? 0.0 : 3.0, abs(gl_Normal.x) * end) * 0.0007;
+        at.xyz += out_ * (1.0 - smoothstep(4.0, 10.0, length((gl_ModelViewMatrix * at).xyz)));
+        if (foot) at.y -= 0.004; // and it leaves a gap below it, a row of dark dots
     }
     vec4 view = gl_ModelViewMatrix * at;
     gl_Position = gl_ProjectionMatrix * view;
@@ -150,7 +157,7 @@ vec3 local(vec3 c) { return biome.a > 0.0 ? mix(c, biome.rgb * dot(c, vec3(0.33)
 
 // long strokes that run with the water. along, across: where, in blocks. x: how pale, y: how dark
 vec2 combed(float along, float across, float time, float blur) {
-    vec4 h = texture(paint, vec2(across / 2.6, (along - time) / 15.0));
+    vec4 h = texture(paint, vec2(across / 2.6, (along - time) / 6.0));
     return smoothstep(vec2(0.70, 0.64) - blur, vec2(0.70, 0.64) + blur, h.xz);
 }
 void stream(inout vec3 thin, inout float cover, vec2 at, float time, float far, float runs) {
@@ -159,21 +166,30 @@ void stream(inout vec3 thin, inout float cover, vec2 at, float time, float far, 
     float blur = 0.02 + far * 0.004;
     // ripples: fine, bent lines, two sets that run at different speeds. They lie across the slope, at even heights, and the
     // height goes on from block to block: so they run downstream everywhere without a break
-    float ripple = smoothstep(0.03, 0.08, steep), h = y * 9.0;
+    float ripple = smoothstep(0.03, 0.08, steep), h = y * 9.0, drop = 0.0, climb = 0.0;
     if (upward < 0.5) {
-        // over the edge they go on, from the very place where they reach it, and run down the side, drawn out long; toward its
-        // foot they turn into strokes that fall straight down
-        float share = open_ * brink.w, base = floor(y - level_ + 0.5);
-        float edge_ = brink.x + brink.y / max(brink.w, 0.02) * brink.z;
-        h = (base + edge_) * 9.0 - max(base + edge_ - y, 0.0) * 0.8;
-        ripple = blockId > ID_WATER && blockId < ID_WATER + 8 ? smoothstep(0.0, 0.45, share) : 0.0;
-        vec2 c = combed(-y * 0.8, (world.x + world.y) * 0.8, time * 2.4, blur) * (1.0 - smoothstep(0.0, 0.8, share));
+        // over the edge they go on, from the very place where they reach it
+        float share = open_ * brink.w, base = floor(y - level_ + 0.5), slant = brink.y / max(brink.w, 0.02);
+        h = base + brink.x + slant * brink.z;
+        drop = max(h - y, 0.0);
+        h = h * 9.0 - drop * 0.8;
+        climb = min(abs(slant) * 2.0, 1.0);
+        ripple = blockId > ID_WATER && blockId < ID_WATER + 8 ? smoothstep(0.08, 0.35, share) : 0.0;
+        vec2 c = combed(-y * 0.8, (world.x + world.y) * 1.2, time * 2.4, blur) * (1.0 - smoothstep(0.0, 0.6, share));
         pale = c.x * 0.45; dark = c.y * 0.35;
     }
     if (ripple > 0.0) {
-        vec4 bend = texture(paint, world / 10.0);
+        // (on a side: bent more and more the further down, or they would be drawn out into straight stripes)
+        vec4 bend = texture(paint, world / 10.0 + drop * vec2(0.17, 0.11));
+        // Each hangs over the edge as a drip that gets thinner and ends, one sooner, one later. Where the edge is steep many
+        // of them come over it close together: there they are short
+        vec2 thick = vec2(0.055, 0.03);
+        if (drop > 0.0) {
+            float long_ = (0.10 + 0.55 * texture(paint, world / 1.7).y) * mix(1.0, 0.55, smoothstep(0.1, 0.6, climb)), left = clamp(1.0 - drop / long_, 0.0, 1.0);
+            thick *= left; ripple *= smoothstep(0.0, 0.45, left);
+        }
         vec2 two = vec2(h + time * 0.8 + bend.x * 1.6, h + time * 1.15 + bend.z * 1.6 + 0.4), w2 = fwidth(two), d = abs(fract(two) - 0.5);
-        vec2 lines = 1.0 - smoothstep(vec2(0.055, 0.03) - w2 * 0.5, vec2(0.055, 0.03) + w2, d);
+        vec2 lines = 1.0 - smoothstep(thick - w2 * 0.5, thick + w2, d);
         pale = max(pale, max(lines.x * 0.85, lines.y * 0.45) * ripple * (1.0 - smoothstep(0.25, 0.7, max(w2.x, w2.y))));
     }
     pale *= there; dark *= there;
