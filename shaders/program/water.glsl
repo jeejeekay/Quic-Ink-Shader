@@ -203,7 +203,11 @@ vec4 inkWater() {
         vec3 paint_ = glazeFast(mix(mix(seaInk1, seaInk0, up * 0.7), seaBleedB, big.wet.y * 0.22), thick);
         float rims = max(max(big.rim.x, big.rim.y), max(small.rim.x, big.rim.z));
         float over = mix(0.92, float(SURFACE_BELOW) * 0.01 * (0.45 + 0.45 * thick), up) + rims * 0.22;
-        return vec4(mix(local(paint_), seaLight, glint * 0.8) * lit, clamp(max(over, glint * 0.55), 0.0, 0.96));
+        // Seen from the dark side: the paint lets through only a part of the day, less and less the flatter you look and the deeper you are.
+        // (Before, the game's own water fog did that)
+        vec3 dim = vec3(0.70, 0.94, 1.22) * mix(0.46, 0.55, up) * (0.45 + 0.55 * exp2(-max(seenPos.y, 0.0) * 0.045));
+        vec3 day = mix(light, vec3(1.0), 0.30 * smoothstep(0.35, 0.9, lmcoord.y));
+        return vec4(mix(local(paint_) * dim, seaLight * 0.62, glint * 0.50) * day, clamp(max(max(over, 0.72), glint * 0.55), 0.0, 0.96));
     }
 
     // what is behind the water: how far through it, and how deep below the surface

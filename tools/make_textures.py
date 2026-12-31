@@ -66,37 +66,32 @@ def paper(n=256):
     """The grain of cold-pressed paper: soft bumps, no dots"""
     a = fbm2(n, 24, 3, 900) + .5 * fbm2(n, 9, 2, 910); return flat(a) * .7 + .15
 def flakes(n=512):
-    """Sixteen snowflakes in 4 x 4 fields, every one with six equal arms. Units: 1 is the size of the flake, a field reaches out
-    to 1.25. r: distance to its edge, 0.5 on it, g: the wash inside"""
-    m = n // 4; y, x = np.mgrid[0:m, 0:m]; x = (x + .5) / m * 2.5 - 1.25; y = (y + .5) / m * 2.5 - 1.25; out = np.zeros((n, n, 3)); wash = flat(fbm2(n, 7, 3, 990))
-    # folded into half of one arm: whatever is drawn there comes out twelve times
-    h = np.hypot(x, y); a = np.abs((np.arctan2(y, x) + np.pi / 6) % (np.pi / 3) - np.pi / 6); u, v = h * np.cos(a), h * np.sin(a)
-    def line(p, q, s, e): # from p to q, s thick at first and e in the end
-        p = np.array(p, float); d = np.array(q, float) - p; t = np.clip(((u - p[0]) * d[0] + (v - p[1]) * d[1]) / (d @ d), 0, 1); return np.hypot(u - p[0] - t * d[0], v - p[1] - t * d[1]) - (s + (e - s) * t)
-    hexagon = lambda s: h * np.cos(np.pi / 6 - a) - s # corners on the arms
-    def twig(f, l, s, lean=np.pi / 3): return line((f, 0), (f + l * np.cos(lean), l * np.sin(lean)), s, s * .6)
-    def arm(s, l=1., e=None): return line((0, 0), (l, 0), s, s * .7 if e is None else e)
-    dot = lambda f, s: np.hypot(u - f, v) - s
-    kite = lambda f, l, w: np.maximum(np.abs(u - f) / l + v / w - 1, -9) * min(l, w) * .8 # a leaf on the arm
-    J = lambda *d: np.minimum.reduce(d); cut = lambda d, *c: np.maximum.reduce([d, *[-k for k in c]])
-    D = [J(arm(.085), twig(.42, .34, .07), twig(.70, .22, .06)), # a fir branch
-         J(arm(.075), twig(.30, .22, .06), twig(.52, .32, .06), twig(.76, .20, .055)), # a fern
-         J(arm(.09), twig(.58, .36, .075)), # a plain star with one fork
-         J(arm(.08), dot(.94, .13), twig(.50, .26, .065)), # with knobs
-         J(arm(.075), cut(hexagon(.46), hexagon(.30)), twig(.72, .24, .06)), # a ring in the middle
-         J(arm(.07), cut(hexagon(.62), hexagon(.48)), cut(hexagon(.30), hexagon(.16))), # two rings
-         J(kite(.66, .36, .20), arm(.07), hexagon(.20)), # six leaves
-         J(kite(.74, .27, .17), arm(.07), twig(.36, .26, .065)), # leaves and twigs
-         J(arm(.10, 1., .03), hexagon(.26)), # needles
-         J(arm(.08), twig(.40, .30, .065, np.pi / 2.2), twig(.70, .20, .06, np.pi / 2.2)), # square twigs
-         J(arm(.08), twig(.80, .28, .065, np.pi * .72), twig(.46, .20, .06)), # barbs that point back
-         cut(J(hexagon(.66), arm(.08)), kite(.38, .20, .10)), # a plate with six windows
-         J(arm(.07), line((.62, 0), (.62 * .75, .62 * .433), .06, .06), twig(.80, .20, .055)), # a web
-         J(arm(.08), dot(.50, .11), dot(.92, .09), hexagon(.18)), # pearls on a string
-         J(arm(.075), twig(.24, .52, .06), twig(.62, .28, .055)), # long inner twigs
-         J(cut(hexagon(.40), hexagon(.24)), arm(.08), kite(.84, .18, .15))]
-    for k, d in enumerate(D):
-        i, j = k // 4 * m, k % 4 * m; out[i:i + m, j:j + m, 0] = np.clip(.5 - d / .8, 0, 1); out[i:i + m, j:j + m, 1] = wash[i:i + m, j:j + m]
+    """Sixteen snowflakes in 4 x 4 fields: a few fat dabs of a wet brush round a middle, always six arms, all of it run together
+    and a little crooked. Simple on purpose. Units: 1 is the size of the flake, a field reaches out to 1.25. r: distance to its
+    edge, 0.5 on it, g: the wash inside"""
+    m = n // 4; Y, X = np.mgrid[0:m, 0:m]; X = (X + .5) / m * 2.5 - 1.25; Y = (Y + .5) / m * 2.5 - 1.25; out = np.zeros((n, n, 3)); wash = flat(fbm2(n, 7, 3, 990)); rnd = R(31)
+    def field(): # a hand that isn't quite steady: bent a little, then folded into half of one arm
+        q = rnd.uniform(0, 6.28, 6); x = X + .045 * np.sin(2.3 * Y + q[0]) + .025 * np.sin(4.1 * Y + 2 * X + q[1]); y = Y + .045 * np.sin(2.3 * X + q[2]) + .025 * np.sin(4.1 * X - 2 * Y + q[3])
+        h = np.hypot(x, y) * (1 + .05 * np.sin(np.arctan2(y, x) + q[4])); a = np.abs((np.arctan2(y, x) + np.pi / 6) % (np.pi / 3) - np.pi / 6); return h, h * np.cos(a), h * np.sin(a)
+    def run(*d, k=.09): # wet paint runs together where two dabs touch
+        o = d[0]
+        for e in d[1:]: w = np.clip(.5 + .5 * (e - o) / k, 0, 1); o = e * (1 - w) + o * w - k * w * (1 - w)
+        return o
+    def make(k):
+        h, u, v = field()
+        arm = lambda s, e, l=.86: np.hypot(u - np.clip(u, 0, l), v) - (s + (e - s) * np.clip(u / l, 0, 1))
+        drop = lambda f, s, away=0.: np.hypot(u - f, v - away) - s
+        def twig(f, l, s): c = np.array([.5, .866]) * l; t = np.clip(((u - f) * c[0] + v * c[1]) / (l * l), 0, 1); return np.hypot(u - f - t * c[0], v - t * c[1]) - s
+        return [lambda: run(arm(.15, .15), h - .26), # six fat arms
+                lambda: run(arm(.12, .10), drop(.84, .19), h - .24), # with a round end
+                lambda: run(arm(.12, .12), twig(.52, .27, .10)), # one fork
+                lambda: run(arm(.22, .13, .84), h - .32), # a soft star
+                lambda: run(arm(.12, .11), drop(.52, .20), h - .20), # beads
+                lambda: run(arm(.12, .10), twig(.40, .24, .09), twig(.68, .17, .085)), # a little fir
+                lambda: run(drop(.62, .25), h - .34, k=.16), # a flower
+                lambda: run(arm(.11, .12), twig(.66, .24, .10), h - .30)][k % 8]() # a heart and forks
+    for k in range(16):
+        d = make(k); i, j = k // 4 * m, k % 4 * m; out[i:i + m, j:j + m, 0] = np.clip(.5 - d / .8, 0, 1); out[i:i + m, j:j + m, 1] = wash[i:i + m, j:j + m]
     return out
 if __name__ == '__main__':
     b = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype('u1')
