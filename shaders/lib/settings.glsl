@@ -23,6 +23,7 @@
 #define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 #define MILKY_WAY // A painted Milky Way at night
+#define MILKY_LOOK 3 // [1 2 3 4 5]
 #define PLANETS // Mercury, Venus and Mars wander through the overworld's night from day to day
 #define PLANET_SIZE 100 // [50 75 100 125 150 200 250]
 

@@ -74,37 +74,79 @@ float notBehindPlanet(vec3 dir) {
 #endif
 
 #if defined MILKY_WAY && defined FSH
-// A river of light, painted: thin washes with crisp borders, brightest at its heart, dark dust down the middle, and a spray of
-// stars too fine to be seen one by one. It turns with the stars. dir: in their frame
+#define TAU_ 6.2831853
+// Five looks to choose from in game (MILKY_LOOK); only one will stay. dir: in the frame of the stars
+float along_, d_, pixel_; // along the band, across it, and the width of a pixel
+vec4 P(float n, float s, float off) { return textureLod(paint, vec2(along_ * n / TAU_ + off * 0.37, d_ * s + off), 0.0); }
+float cloudy_(float n, float off) { // from large to fine
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { vec4 h = P(n, n / TAU_, off + float(i) * 0.31); s += a * (i % 2 == 0 ? h.x : h.z); a *= 0.5; n *= 2.0; }
+    return s / 0.96875;
+}
+// fine stars: how many (0 to 1), how large the squares
+vec3 spray(float many, float cells, float bright, float seed_) {
+    vec2 cell = vec2(along_, d_) * cells, id = floor(cell) + seed_, at = fract(cell) - 0.5;
+    vec3 q = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33);
+    vec3 h = fract((q.xxy + q.yzz) * q.zyx), k = fract(h * 17.3);
+    if (h.z > many) return vec3(0.0);
+    float px = pixel_ * cells, m = k.x * k.x * k.x, r = max(0.05 + 0.14 * m, px * 0.55);
+    float star = smoothstep(r + px * 0.5, r - px * 0.5, length((at - (h.xy - 0.5) * 0.6) * vec2(sqrt(1.0 - d_ * d_), 1.0))) * min(0.10 / r, 1.0) * (0.45 + 1.1 * m);
+    return (k.y < 0.45 ? vec3(0.78, 0.88, 1.0) : k.y < 0.8 ? vec3(1.0, 0.92, 0.82) : vec3(1.0, 0.80, 0.74)) * star * bright;
+}
 vec3 milkyWay(vec3 sky, vec3 dir, float much) {
-    const vec3 N = vec3(0.2873, 0.7086, 0.6444), U = vec3(-0.9578, 0.2125, 0.1933), V = vec3(0.0, -0.6728, 0.7398); // U: its heart
-    float d = dot(dir, N);
-    if (much < 0.01 || abs(d) > 0.50) return sky;
-    float along = atan(dot(dir, V), dot(dir, U));
-    // (0.9549 and 2.8648: so that the picture fits round the whole circle three and nine times, and no seam shows)
-    vec4 big = textureLod(paint, vec2(along * 0.4775, d * 0.95 + 0.17), 0.0), fine = textureLod(paint, vec2(along * 1.4324, d * 2.9 + 0.61), 0.0);
-    float heart = 0.5 + 0.5 * cos(along);
-    heart *= heart;
-    float wide = 0.13 + 0.12 * heart + 0.10 * (big.x - 0.5), y = d + (big.z - 0.5) * 0.16;
-    float body = exp(-y * y / (wide * wide)) * (0.55 + 0.45 * heart) + (fine.x - 0.5) * 0.34 * exp(-d * d * 14.0) - 0.05;
-    float edge, step_ = washes(clamp(body, 0.0, 1.0), 6.0, edge);
-    vec3 ink = ramp4(HEX(0x2b2f78), HEX(0x4a55b4), HEX(0x8f86d8), HEX(0xf4dcc8), step_ * 0.62 + step_ * step_ * 0.38);
-    // two more pigments that ran into it
-    ink = mix(ink, HEX(0x2f9fb4), smoothstep(0.50, 0.62, big.w) * 0.55 * (1.0 - step_ * 0.7));
-    ink = mix(ink, HEX(0xc45aa8), smoothstep(0.58, 0.68, fine.y) * smoothstep(0.35, 0.6, body) * 0.50);
-    vec3 c = mix(sky, ink, clamp(step_ * 0.70 + edge * 0.16 * smoothstep(0.02, 0.2, body), 0.0, 0.80) * much);
-    // the dust: dark strokes that fork, in front of the light
-    float lane = abs(y + (fine.z - 0.5) * 0.15 + 0.02) - 0.020 - 0.045 * big.y * (0.5 + heart);
-    float dust = smoothstep(0.010, -0.006, lane) * smoothstep(0.30, 0.52, fine.w + 0.25 * heart);
-    c = mix(c, sky * 0.55 + HEX(0x1a1440) * 0.35, dust * 0.72 * smoothstep(0.10, 0.35, body) * much);
-    // the spray
-    vec2 cell = vec2(along, d) * vec2(150.0, 170.0), id = floor(cell), at = fract(cell) - 0.5;
-    vec3 q = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    q += dot(q, q.yzx + 33.33);
-    vec3 h = fract((q.xxy + q.yzz) * q.zyx);
-    float has = step(h.z, 0.012 + 0.10 * exp(-d * d * 22.0) + 0.52 * clamp(body, 0.0, 1.0) * (1.0 - 0.6 * dust)), px = fwidth(d) * 170.0, r = max(0.10 + 0.16 * h.x * h.x, px * 0.55);
-    float star = smoothstep(r + px * 0.5, r - px * 0.5, length((at - (h.xy - 0.5) * 0.5) * vec2(1.0 - abs(d) * 0.5, 1.0))) * has * min(0.35 + 1.2 * h.x * h.x, 1.0) * min(0.26 / r, 1.0);
-    vec3 tone = h.y < 0.4 ? vec3(0.80, 0.90, 1.0) : h.y < 0.75 ? vec3(1.0, 0.90, 0.78) : vec3(0.95, 0.80, 1.0);
-    return c + tone * star * 0.62 * much * smoothstep(0.50, 0.32, abs(d));
+    const vec3 N = vec3(0.2873, 0.7086, 0.6444), U = vec3(-0.9578, 0.2125, 0.1933), V = vec3(0.0, -0.6728, 0.7398);
+    float d = dot(dir, N); d_ = d;
+    pixel_ = max(length(vec2(dFdx(d), dFdy(d))), 0.0002); // before anything ends early, or it isn't defined
+    if (much < 0.01 || abs(d) > 0.62) return sky;
+    float along = atan(dot(dir, V), dot(dir, U)); along_ = along;
+    float heart = 0.5 + 0.5 * cos(along); heart *= heart;
+    vec3 c = sky;
+#if MILKY_LOOK == 1 // wet in wet: no edges at all, light that bleeds into the night
+    float f = cloudy_(3.0, 0.1), g = cloudy_(4.0, 0.6), y = d + (f - 0.5) * 0.26, w = 0.13 + 0.10 * heart;
+    float glow = exp(-y * y / (w * w)), wide_ = exp(-d * d / (w * w * 5.0)), lit = glow * (0.42 + 0.50 * smoothstep(0.32, 0.68, g)) * (0.60 + 0.40 * heart);
+    float rift = smoothstep(0.075, 0.0, abs(y + (g - 0.5) * 0.24 + 0.015)) * smoothstep(0.35, 0.60, f + 0.15 * heart);
+    c += HEX(0x3a4fae) * wide_ * 0.26;
+    c = mix(c, mix(HEX(0x5a70cc), HEX(0xf0dce0), smoothstep(0.25, 0.95, lit)), smoothstep(0.0, 0.95, lit) * 0.66 * (1.0 - 0.78 * rift));
+    c += HEX(0xb05a9c) * smoothstep(0.52, 0.75, P(2.0, 0.32, 0.4).y) * glow * 0.20;
+    c += spray(0.05 + 0.22 * glow, 110.0, 0.75, 0.0);
+#elif MILKY_LOOK == 2 // one sweep of a broad, half dry brush: the bristles run along it
+    vec3 inks[3] = vec3[3](HEX(0x3a5cae), HEX(0x6a94cc), HEX(0xcdd0dc));
+    for (int i = 0; i < 3; i++) {
+        float k = float(i), y = d + (P(1.0, 0.0, 0.2 + k * 0.3).x - 0.5) * 0.10 + (k - 1.0) * 0.025, w = (0.20 - 0.055 * k) * (0.75 + 0.45 * heart);
+        float hair = textureLod(paint, vec2(along * 1.0 / TAU_ + k * 0.4, y * (5.0 + 2.0 * k) + k * 0.23), 0.0).x * 0.55 + textureLod(paint, vec2(along * 2.0 / TAU_ + k * 0.7, y * (15.0 + 4.0 * k)), 0.0).z * 0.45;
+        float dry = P(3.0, 0.5, 0.5 + k * 0.2).w, need = 0.30 + 0.42 * smoothstep(0.1, 1.0, abs(y) / w) + (0.5 - dry) * 0.30 + (1.0 - heart) * 0.05 * (1.0 + k);
+        c = mix(c, inks[i], smoothstep(need - 0.012, need + 0.030, hair) * smoothstep(1.05, 0.90, abs(y) / w) * (0.30 + 0.07 * k));
+    }
+    c += spray(0.05 + 0.10 * exp(-d * d * 30.0), 100.0, 0.8, 0.0);
+#elif MILKY_LOOK == 3 // stars and nothing else: a river of thousands, dark where dust stands before them
+    float f = cloudy_(3.0, 0.1), g = cloudy_(5.0, 0.6), y = d + (f - 0.5) * 0.22, w = 0.17 + 0.11 * heart;
+    float much_ = exp(-y * y / (w * w)) * (0.60 + 0.40 * heart) * (0.35 + 0.65 * smoothstep(0.28, 0.60, g));
+    float rift = smoothstep(0.055, 0.015, abs(y + (g - 0.5) * 0.25 + 0.01)) * smoothstep(0.38, 0.52, f + 0.12 * heart);
+    much_ *= 1.0 - 0.92 * rift;
+    c += mix(HEX(0x4a62b8), HEX(0xd8c8d8), much_) * much_ * 0.52;
+    c += spray(0.02 + 0.98 * much_, 230.0, 0.95, 0.0) + spray(0.03 + 0.65 * much_, 120.0, 1.10, 40.0) + spray(0.02 + 0.10 * much_, 42.0, 1.0, 90.0);
+#elif MILKY_LOOK == 4 // like our clouds: a few large, calm washes laid over one another, all in the blue of the night
+    vec4 big = P(2.0, 0.42, 0.15), mid = P(5.0, 0.95, 0.55);
+    float w = 0.17 + 0.10 * heart, y = d + (big.z - 0.5) * 0.16, F = exp(-y * y / (w * w)) + (big.x - 0.5) * 0.45 + (mid.x - 0.5) * 0.22;
+    vec3 inks[3] = vec3[3](HEX(0x2f4f9a), HEX(0x5f86c8), HEX(0xc9d8ee));
+    for (int i = 0; i < 3; i++) {
+        float lim = 0.42 + 0.30 * float(i) - 0.10 * heart, in_ = smoothstep(lim - 0.008, lim + 0.008, F), rim = in_ * smoothstep(lim + 0.07, lim, F);
+        c = mix(c, inks[i] * (1.0 - 0.16 * rim), in_ * 0.46);
+    }
+    float lane = abs(y + (mid.z - 0.5) * 0.16) - 0.012 - 0.050 * heart * smoothstep(0.35, 0.65, big.w);
+    c = mix(c, sky * 0.80, smoothstep(0.006, -0.006, lane) * smoothstep(0.55, 0.75, F) * 0.80);
+    c += spray(0.05 + 0.10 * exp(-d * d * 25.0), 95.0, 0.85, 0.0);
+#else // as on a long exposure: a golden heart, brown dust in fine threads, blue arms
+    float f = cloudy_(3.0, 0.1), g = cloudy_(6.0, 0.6 + f * 0.12), k = cloudy_(5.0, 0.9 + f * 0.20), y = d + (f - 0.5) * 0.14;
+    float bulge = exp(-(along * along * 1.6 + d * d * 26.0)), w = 0.12 + 0.09 * heart, body = exp(-y * y / (w * w)) * (0.45 + 0.55 * heart);
+    float lit = clamp(body * (0.42 + 1.1 * (g - 0.42)) + bulge * 0.34, 0.0, 1.0);
+    float thread = 1.0 - smoothstep(0.0, 0.055, abs(k - 0.5)), dust = clamp(thread * 0.75 + smoothstep(0.54, 0.70, k) * 0.8, 0.0, 1.0) * exp(-y * y / (w * w * 0.40)) * (0.4 + 0.6 * heart);
+    vec3 light_ = mix(HEX(0x5068b8), HEX(0xf2d4a4), smoothstep(0.20, 0.85, lit + bulge * 0.25 - 0.08));
+    c = mix(c, light_, smoothstep(0.0, 0.95, lit) * 0.74);
+    c = mix(c, mix(HEX(0x12142e), HEX(0x3a2430), 0.35 + 0.5 * bulge), dust * 0.80 * smoothstep(0.05, 0.4, lit));
+    c += HEX(0xe0507a) * smoothstep(0.64, 0.70, P(9.0, 1.5, 0.3).y) * body * 0.10;
+    c += spray(0.05 + 0.55 * lit * (1.0 - dust), 190.0, 0.65, 0.0) + spray(0.04, 60.0, 0.9, 50.0);
+#endif
+    return mix(sky, c, much * smoothstep(0.62, 0.45, abs(d)));
 }
 #endif
