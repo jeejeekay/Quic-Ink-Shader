@@ -5,6 +5,10 @@
 
 #ifdef VSH
 #include "/lib/held.glsl"
+#if defined LIGHTNING && !defined HAND && !defined PARTICLES
+uniform vec4 lightningBoltPosition;
+flat out float bolt;
+#endif
 uniform mat4 gbufferModelViewInverse;
 out vec2 texcoord;
 out vec2 lmcoord;
@@ -52,6 +56,10 @@ void main() {
     if (gl_Normal == vec3(0.0, 0.0, 1.0)) full *= 0.35; // warnings on the ground: large, and they must stay easy to read
 #endif
 #endif
+#if defined LIGHTNING && !defined HAND && !defined PARTICLES
+    // a bolt of lightning is known by its colour, always the same (it has no picture and no light of its own)
+    bolt = lightningBoltPosition.w > 0.5 && all(lessThan(abs(gl_Color - vec4(0.45, 0.45, 0.50, 0.30)), vec4(0.004))) ? 1.0 : 0.0;
+#endif
     lmcoord.x = withHeld(lmcoord.x, seenPos);
 #ifndef HAND
     bendWorld(seenPos, view, gl_Position);
@@ -75,8 +83,19 @@ flat in float lamp;
 #elif defined GLOW_BEAMS
 flat in float full;
 #endif
+#if defined LIGHTNING && !defined HAND && !defined PARTICLES
+flat in float bolt;
+#endif
 /* DRAWBUFFERS:046 */
 void main() {
+#if defined LIGHTNING && !defined HAND && !defined PARTICLES
+    if (bolt > 0.5) {
+        gl_FragData[2] = vec4(vec3(0.62, 0.60, 1.0) * 3.0 * tint.a * gameFogFade(fogDistance(seenPos)), tint.a);
+        gl_FragData[1] = vec4(0.0, 0.0, 0.0, tint.a);
+        gl_FragData[0] = tint;
+        return;
+    }
+#endif
     vec4 color = texture(gtexture, texcoord);
 #ifdef HAND
     // Items have their pictures on the big sheet of all blocks and items, arms and maps don't

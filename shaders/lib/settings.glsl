@@ -23,6 +23,17 @@
 #define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 
+// ---- Weather
+#define PAINTED_RAIN // Rain as thin strokes of paint that lean with the wind
+#define PAINTED_SNOW // Snow as dabs of white that sway as they fall
+#define RAIN_RINGS // Rings on the water where drops land
+#define WET_GROUND // Blocks under the open sky get darker and glossy in the rain, and dry slowly
+#define SNOW_LIGHT // A pale, cool sky and whiter mist when it snows
+#define FROST // White settles on grass and leaves the longer it snows, and melts again
+#define LIGHTNING // Lightning lights up the clouds round it, and the bolt has a halo
+#define STORM_SKY // Darker, violet clouds in a thunderstorm
+#define RAINBOW // A rainbow for a minute or two after the rain
+
 // ---- Blocks
 #define BLOCK_LIGHT // Soft light: shaded sides are lighter, sun and shade differ by colour
 #define INK_EDGES 25 // [0 25 50 75 100 125]

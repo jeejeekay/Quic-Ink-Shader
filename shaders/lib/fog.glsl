@@ -106,7 +106,11 @@ vec3 mist(vec3 color, vec3 pos) {
 #else
     hidden *= 0.86;
 #endif
-    return mix(color, mix(fogTone(vec3(pos.x, 0.02 * way, pos.z)), vec3(1.0), 0.34 * (1.0 - smoothstep(-0.2, 0.0, -s))), hidden);
+    float white = 0.34;
+#ifdef SNOW_LIGHT
+    white += 0.30 * snowy * rainStrength;
+#endif
+    return mix(color, mix(fogTone(vec3(pos.x, 0.02 * way, pos.z)), vec3(1.0), white * (1.0 - smoothstep(-0.2, 0.0, -s))), hidden);
 }
 #else
 vec3 mist(vec3 color, vec3 pos) { return color; }

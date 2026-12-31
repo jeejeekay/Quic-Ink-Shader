@@ -294,6 +294,14 @@ vec4 inkWater() {
         alpha = max(alpha, max(max(glass, g), crest));
     }
 #endif
+#ifdef RAIN_RINGS
+    float drops = rainStrength * (1.0 - snowy) * smoothstep(0.92, 0.96, lmcoord.y); // only under the open sky
+    if (drops > 0.02 && upward > 0.5 && far < 48.0) {
+        float ring = dropRings(seenPos.xz + cameraPosition.xz, time, drops * 0.50, pixel);
+        color = mix(color, mix(seaInk0, vec3(1.0), 0.6) * lit, ring * 0.70);
+        alpha = max(alpha, ring * 0.70);
+    }
+#endif
 #ifdef WATER_EDGE
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
     float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;

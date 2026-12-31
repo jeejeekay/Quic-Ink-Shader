@@ -92,7 +92,7 @@ layout(location = 0) out vec4 outColor;
 vec3 paintedSky(vec3 dir) {
     if (dir.y < 0.0) { // behind the land and the sea, so keep it cheap
         vec3 c = mix(ramp4(c0, c1, c2, c3, skyHeight(dir, t, sun)), below, smoothstep(-0.10, -0.55, dir.y) * 0.9);
-        return mix(c, dot(c, vec3(0.30, 0.40, 0.24)) * vec3(0.80, 0.88, 0.94), rainStrength * 0.75);
+        return mix(c, dot(c, vec3(0.30, 0.40, 0.24)) * badWeather(), rainStrength * 0.75);
     }
 #ifdef CLOUDS
     const float wet = float(SKY_WASH) * 0.0075; // calmer behind clouds
@@ -115,11 +115,46 @@ vec3 paintedSky(vec3 dir) {
     return rainStrength > 0.0 ? mix(ink, skyTone(dir, sunAngle, rainStrength), rainStrength * 0.8) : ink;
 }
 
+#ifdef LIGHTNING
+uniform vec4 lightningBoltPosition; // seen from the camera; w: there is one
+#endif
+#ifdef RAINBOW
+// After the rain: six washes side by side, thin enough for the sky to show through. (A real one only shows with a low
+// sun; this one always stands across from it at the same height, or nobody would see it by day)
+vec3 rainbow(vec3 sky, vec3 dir, float cover) {
+    float much = smoothstep(0.10, 0.45, dampGround) * (1.0 - rainStrength) * (1.0 - snowy) * smoothstep(0.02, 0.25, sun.y) * smoothstep(0.03, 0.20, abs(sun.x));
+    if (much <= 0.0) return sky;
+    float d = dot(dir, normalize(vec3(-sign(sun.x), -0.16, 0.40)));
+    if (d >= 0.7385 || d <= 0.6294 || dir.y < 0.0) return sky; // the cosines of 0.74 and 0.89
+    float x = (acos(d) - 0.74) / 0.15; // 0 inside, 1 outside
+    vec4 h = domeAt(onSky);
+    float v = clamp(x + (h.x - 0.5) * 0.10, 0.0, 0.999) * 6.0, i = floor(v), f = v - i, w = fwidth(x) * 6.0 + 0.10;
+    vec3 c[7] = vec3[7](HEX(0x9a6ae0), HEX(0x5f8cf0), HEX(0x54c8d8), HEX(0xa8dc84), HEX(0xffe078), HEX(0xffa868), HEX(0xf8708c));
+    int k = int(i);
+    vec3 ink = mix(c[k], c[k + 1], smoothstep(1.0 - w, 1.0, f));
+    float rim = smoothstep(0.75, 1.0, f) * 0.25; // pigment gathers where two washes meet
+    return mix(sky, ink * (1.0 - 0.25 * rim), much * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.90, x) * smoothstep(0.0, 0.16, dir.y) * (0.30 + 0.28 * h.y + rim * 0.3) * (1.0 - 0.60 * cover));
+}
+#endif
+
 void main() {
     if (renderStage == MC_RENDER_STAGE_SKY) {
         vec3 dir = lifted(normalize(ray), dip), color = paintedSky(dir);
 #ifdef CLOUDS
-        color = cloudOver(color, onClouds, dir.y, cloudLight, cloudWarm, cloudCool);
+        float cover;
+        color = cloudOver(color, onClouds, dir.y, cloudLight, cloudWarm, cloudCool, cover);
+#else
+        const float cover = 0.0;
+#endif
+#ifdef RAINBOW
+        color = rainbow(color, dir, cover);
+#endif
+#ifdef LIGHTNING
+        if (lightningBoltPosition.w > 0.5) { // the clouds are lit from within, most of all round the bolt
+            float toward = max(dot(normalize(dir * vec3(1.0, 0.35, 1.0)), normalize(vec3(lightningBoltPosition.x, 20.0, lightningBoltPosition.z))), 0.0);
+            toward *= toward; toward *= toward;
+            color = mix(color, vec3(0.93, 0.90, 1.0), (0.14 + 0.72 * toward * toward) * (0.40 + 0.60 * cover) * (0.80 + 0.20 * sin(frameTimeCounter * 47.0)));
+        }
 #endif
         outColor = vec4(color * (1.0 - blindness) * (1.0 - 0.8 * darknessFactor) + grain(gl_FragCoord.xy), 1.0);
     } else if (renderStage == MC_RENDER_STAGE_STARS) {

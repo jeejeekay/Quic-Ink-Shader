@@ -22,6 +22,7 @@ vec4 U_ft() { return (U_p * U_mv) * vec4(A_pos, 1.0); }'''
 SUB = {'gl_ModelViewMatrix': 'U_mv', 'gl_Vertex': 'vec4(A_pos, 1.0)', 'gl_Color': 'A_col', 'gl_Normal': 'A_n', 'gl_ProjectionMatrix': 'U_p', 'gl_MultiTexCoord0': 'vec4(A_uv, 0.0, 1.0)',
        'gl_MultiTexCoord1': 'vec4(A_lm, 0.0, 1.0)', 'gl_TextureMatrix[0]': 'mat4(1.0)', 'gl_TextureMatrix[1]': 'mat4(1.0/256.0,0,0,0, 0,1.0/256.0,0,0, 0,0,1,0, 0.03125,0.03125,0,1)', 'ftransform()': 'U_ft()'}
 CREATE = '''void clrwl_computeFragment(vec4 s, out vec4 c, out vec2 l, out float ao, out vec4 o) { c = s; l = vec2(0.5); ao = 1.0; o = vec4(0.0); }'''
+WEATHER = 'PAINTED_RAIN PAINTED_SNOW RAIN_RINGS WET_GROUND SNOW_LIGHT FROST LIGHTNING STORM_SKY RAINBOW'.split()
 FULL = ('final', 'composite', 'composite1')
 def patch(src, name, stage):
     if name in FULL and stage == 'vsh': src = src.replace('ftransform()', 'vec4(A_pos.xy * 2.0 - 1.0, 0.0, 1.0)').replace('gl_MultiTexCoord0', 'vec4(A_pos, 1.0)')
@@ -37,9 +38,9 @@ def program(ctx, world, name, opts={}):
     except Exception as e: sys.exit(f'{world}/{name} {opts}: {e}')
 def custom(kw):
     """Custom uniforms of shaders.properties, from the game's values in kw"""
-    f = S / 'shaders.properties'; env = dict(rainStrength=0.0, frameTimeCounter=0.0, eyeAltitude=64.0); env.update({k: v for k, v in kw.items() if isinstance(v, (int, float))}); out = {}
+    f = S / 'shaders.properties'; env = dict(rainStrength=0.0, frameTimeCounter=0.0, eyeAltitude=64.0, thunderStrength=0.0, biome_precipitation=1); env.update({k: v for k, v in kw.items() if isinstance(v, (int, float))}); out = {}
     env.update(sin=math.sin, cos=math.cos, sqrt=math.sqrt, clamp=lambda v, a, b: min(max(v, a), b), mix=lambda a, b, t: a + (b - a) * t, if_=lambda c, a, b: a if c else b, smooth=lambda i, v, *_: v, **{f'vec{n}': lambda *v: v for n in (2, 3, 4)})
-    for how, name, e in re.findall(r'^(uniform|variable)\.\w+\.(\w+)=(.+)$', f.read_text(), re.M):
+    for how, name, e in re.findall(r'^(uniform|variable)\.\w+\.(\w+)=(.+)$', re.sub(r'(?ms)^#else$.*?^#endif$', '#endif', f.read_text()), re.M):
         env[name] = eval(re.sub(r'\bif\(', 'if_(', e), {}, env)
         if how == 'uniform': out[name] = env[name]
     return out
@@ -52,7 +53,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {k: False for k in WEATHER}, *({k: False} for k in WEATHER if name in ('gbuffers_weather', 'gbuffers_skybasic', 'gbuffers_terrain_cutout')), {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H

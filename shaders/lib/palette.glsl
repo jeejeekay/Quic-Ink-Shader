@@ -1,5 +1,6 @@
 #ifndef PALETTE_GLSL
 #define PALETTE_GLSL 1
+#include "/lib/weather.glsl"
 // The ink colours, light to dark. First picked by Jake from the mock-ups, then made clearer and more intense.
 #define HEX(h) (vec3(float((h >> 16) & 255), float((h >> 8) & 255), float(h & 255)) / 255.0)
 // day, sunset, sunrise, night
@@ -48,6 +49,26 @@ void cloudColors(vec4 t, float rain, out vec3 light, out vec3 warm, out vec3 coo
     light = mix(light, dot(light, grey) * vec3(0.84, 0.88, 0.94), rain * 0.8);
     warm = mix(warm, dot(warm, grey) * vec3(0.80, 0.82, 0.92), rain * 0.8);
     cool = mix(cool, dot(cool, grey) * vec3(0.74, 0.82, 0.94), rain * 0.8);
+#ifdef SNOW_LIGHT
+    light *= 1.0 + 0.12 * rain * snowy; warm *= 1.0 + 0.10 * rain * snowy;
+#endif
+#ifdef STORM_SKY
+    light *= mix(vec3(1.0), vec3(0.55, 0.52, 0.64), thunderStrength);
+    warm *= mix(vec3(1.0), vec3(0.44, 0.41, 0.54), thunderStrength);
+    cool *= mix(vec3(1.0), vec3(0.36, 0.34, 0.48), thunderStrength);
+#endif
+}
+
+// Bad weather drains the sky's colours: to this grey in rain, a pale, cool one in snow, violet in a thunderstorm
+vec3 badWeather() {
+    vec3 c = vec3(0.80, 0.88, 0.94);
+#ifdef SNOW_LIGHT
+    c = mix(c, vec3(1.04, 1.12, 1.22), snowy);
+#endif
+#ifdef STORM_SKY
+    c *= mix(vec3(1.0), vec3(0.52, 0.50, 0.62), thunderStrength);
+#endif
+    return c;
 }
 
 vec3 ramp4(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
@@ -69,6 +90,6 @@ vec3 skyTone(vec3 dir, float angle, float rain) {
     vec3 c = ramp4(c0, c1, c2, c3, skyHeight(dir, t, sunAt(angle)));
     // from high up: the sea, far down in the haze
     if (dir.y < -0.10) c = mix(c, seaHaze(t), smoothstep(-0.10, -0.55, dir.y) * 0.9);
-    return mix(c, dot(c, vec3(0.30, 0.40, 0.24)) * vec3(0.80, 0.88, 0.94), rain * 0.75);
+    return mix(c, dot(c, vec3(0.30, 0.40, 0.24)) * badWeather(), rain * 0.75);
 }
 #endif

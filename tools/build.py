@@ -16,7 +16,7 @@ PROGRAMS = {
     'gbuffers_terrain_solid': ('terrain', []), 'gbuffers_terrain_cutout': ('terrain', ['CUTOUT']),
     'gbuffers_water': ('water', []), 'gbuffers_spidereyes': ('eyes', []),
     'clrwl_gbuffers': ('create', []), 'gbuffers_block': ('blockentity', []),
-    'gbuffers_entities': ('entity', []), 'gbuffers_particles': ('entity', ['PARTICLES']), 'gbuffers_hand': ('entity', ['HAND']),
+    'gbuffers_entities': ('entity', []), 'gbuffers_particles': ('entity', ['PARTICLES']), 'gbuffers_hand': ('entity', ['HAND']), 'gbuffers_weather': ('weather', []),
     'composite': ('glow_pick', []), 'composite1': ('glow_spread', []), 'final': ('final', []),
 }
 # only where the sky is ours to paint
@@ -52,15 +52,18 @@ def once():
     var('nowHeight', 'sin(sunAngle * 6.2831853)'); var('nowSide', 'cos(sunAngle * 6.2831853)')
     step('nowDay', 'nowHeight', 0.10, 0.42); step('nowUp', 'nowHeight', -0.30, -0.05); step('nowEast', 'nowSide', -0.2, 0.2)
     var('nowNight', '1.0 - nowUp'); var('nowDusk', '(1.0 - nowDay - nowNight) * (1.0 - nowEast)'); var('nowDawn', '(1.0 - nowDay - nowNight) * nowEast')
+    # badWeather() of lib/palette.glsl, for the sky as the water shows it
+    out.extend(['#ifdef SNOW_LIGHT', 'variable.float.snowTone=snowy', '#else', 'variable.float.snowTone=0.0', '#endif', '#ifdef STORM_SKY', 'variable.float.stormTone=thunderStrength', '#else', 'variable.float.stormTone=0.0', '#endif'])
+    for a, k, s, d in zip('RGB', (0.80, 0.88, 0.94), (1.04, 1.12, 1.22), (0.52, 0.50, 0.62)): var('badWeather' + a, f'mix({k}, {s}, snowTone) * mix(1.0, {d}, stormTone)')
     def rainy(name, expr, grey, tint, amount): # greyer in the rain
         for a, e in zip('RGB', expr): var(name + a, e)
         var(name + 'Grey', ' + '.join(f'{name}{a} * {num(g)}' for a, g in zip('RGB', grey)))
-        uni(name, [f'mix({name}{a}, {name}Grey * {num(k)}, rainStrength * {amount})' for a, k in zip('RGB', tint)])
+        uni(name, [f'mix({name}{a}, {name}Grey * {k if isinstance(k, str) else num(k)}, rainStrength * {amount})' for a, k in zip('RGB', tint)])
     for i in range(4):
         e = times(pick('waterColors', f'c{i}'))
         if i < 2: rainy(f'seaInk{i}', e, (0.30, 0.34, 0.35), ((0.85, 0.75)[i], 0.95, 0.95), 0.6)
         else: uni(f'seaInk{i}', [f'({x}) * (1.0 - 0.25 * rainStrength)' for x in e])
-        rainy(f'seaSky{i}', times(pick('skyColors', f'c{i}')), (0.30, 0.40, 0.24), (0.80, 0.88, 0.94), 0.75)
+        rainy(f'seaSky{i}', times(pick('skyColors', f'c{i}')), (0.30, 0.40, 0.24), ('badWeatherR', 'badWeatherG', 'badWeatherB'), 0.75)
     uni('seaBleedA', times(pick('waterAccents', 'a'))); uni('seaBleedB', times(pick('waterAccents', 'b'))); uni('seaLight', times(pick('lightColor', '')))
     level = lambda phase, more: [f'{0.53 + more} + 0.09 * sin(frameTimeCounter * {s} + {f})' for s, f in zip((0.41, 0.33, 0.37, 0.29), phase)] # strokeLevel()
     uni('seaLevelBig', level((0.0, 2.0, 4.0, 1.0), 0.0)); uni('seaLevelSmall', level((3.0, 0.5, 5.0, 2.0), 0.20))

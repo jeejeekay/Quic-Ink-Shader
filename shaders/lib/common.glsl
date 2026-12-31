@@ -65,6 +65,7 @@ uniform vec3 cameraPosition;
 uniform float frameTimeCounter;
 uniform float sunAngle;
 uniform float rainStrength;
+uniform float thunderStrength;
 uniform mat4 gbufferModelView;
 uniform mat4 gbufferProjection;
 uniform float blindness;
