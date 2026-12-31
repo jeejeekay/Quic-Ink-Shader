@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Writes textures/edges.png: which sides of a stream end in the air. A shader knows of a block of running water only how
-strong it is and how high it stands at its corners. This lets water run over random land the way Minecraft does it
-(FlowingFluid), and notes for every combination what the neighbours were.   needs: pip install numpy pillow
-Red, at (height 1, (strength - 1) * 98 + height 2), heights of a side's two corners in 108ths, the lower one first,
-97 for a full block (water falls down beside it):
-0 water, 1 air, 2 to 127 air if the other two corners add up to at most (red - 2) 36ths, 128 and up: to at least (red - 128).
-Blue, at the same place: 1 if air when both other corners stand a full block high.
-The block of rows after those of the streams is for sides that run toward such a drop (one corner of the side and one of the others at full height):
-red at (height of the side's low corner, height of the other low corner): 1 if air.
-The last block of rows is for sources, strength 8, laid out like the streams.
-Green, at (height, (strength - 1) * 98): 1 if across this corner there is air, though both sides that meet there have water"""
-import collections, multiprocessing as mp, pathlib, random
+"""Writes textures/edges.png: how a shader tells which sides of water end in the air. It knows of a block of water only its
+strength, how high it stands at its corners, which sides are land (from the shade) and which way it runs. This lets water run
+over random land the way Minecraft does it (FlowingFluid) and counts what goes with what. The shader (airSides() in
+lib/shore.glsl) tries all sixteen cases and takes the one that fits best.   needs: pip install numpy pillow
+2048 x 48. Values are logarithms, 255 + 16 * ln(how likely, 1 for the likeliest); red, green, blue: none, one, both of the open
+sides that meet at the corner are air. Strength 8 is a source.
+Rows (strength - 1) * 4 + case, at the corner's height in 2048ths, exactly as the game's mesh rounds it. case: 0 no land at the
+  corner, 1 only the block across, 2 one side, 3 one side and the block across
+Rows 32 + strength - 1: red over 127 if there is air across the corner, though both sides have water
+Rows 40 + strength - 1: 0 to 63 the height of a corner in 63rds, known only roughly, no side is land; 64 to 127 one side is;
+  128 to 145 how much the stream runs toward a side, -1 to 1, and 146 a still one: red (value - 128) / 16 speaks for air"""
+import multiprocessing as mp, pathlib, random
 import numpy as np
 from PIL import Image
 D4=((1,0),(-1,0),(0,1),(0,-1))
@@ -82,7 +82,7 @@ def world(r,n=18):
             if q not in source and ground[q]=='s' and sum((q[0]+d[0],q[1]+d[1]) in spring for d in D4)>=2: source.add(q); spring.add(q); new[q]=8
         if new==amt: break
         amt=new
-    return amt,source,solid,drops,n
+    return amt,source,solid,drops,n,ground
 def corner(amt,solid,drops,p,di,dj):
     own=lambda q:-1. if q in solid else 1. if q in drops else amt.get(q,0)/9
     L=[own(p),own((p[0]+di,p[1])),own((p[0],p[1]+dj))]
@@ -95,55 +95,45 @@ def corner(amt,solid,drops,p,di,dj):
     return t/n
 def land(solid,p,di,dj):
     a,b=(p[0]+di,p[1]) in solid,(p[0],p[1]+dj) in solid; return a+b+((p[0]+di,p[1]+dj) in solid or (a and b))
-third = lambda v: min(int(round(v * 3)), 97)
+SIDES = ((-1, 0), (1, 0), (0, -1), (0, 1)); CORNERS = ((-1, -1), (1, -1), (-1, 1), (1, 1)); MEET = ((0, 2), (1, 2), (0, 3), (1, 3))
 def job(seed):
-    r = random.Random(seed); sides = collections.Counter(); steep = collections.Counter(); tips = collections.Counter()
-    for _ in range(330):
-        amt, source, solid, drops, n = world(r)
-        shut = lambda q: q in solid or q not in amt
+    r = random.Random(seed); out = []
+    for _ in range(260):
+        amt, source, solid, drops, n, ground = world(r)
         for p, a in amt.items():
             if p in drops or not (1 <= p[0] < n - 1 and 1 <= p[1] < n - 1): continue
-            c = {(i, j): corner(amt, solid, drops, p, i, j) * 36 for i in (-1, 1) for j in (-1, 1)}
-            for d in D4:
-                q = (p[0] + d[0], p[1] + d[1])
-                if q in solid: continue # known from the shade
-                e = [(d[0], s) if d[0] else (s, d[1]) for s in (-1, 1)]; lo, hi = sorted(third(c[x]) for x in e)
-                e2 = sorted(third(v) for x, v in c.items() if x not in e)
-                if lo < 97 and hi == 97 and e2[0] < 97 and e2[1] == 97: steep[lo, e2[0], q not in amt] += 1; continue
-                sides[a, lo, hi, round(sum(c.values()) - sum(c[x] for x in e)), q not in amt] += 1
-            for (i, j), v in c.items():
-                if not (shut((p[0] + i, p[1])) or shut((p[0], p[1] + j)) or (p[0] + i, p[1] + j) in solid): tips[a, third(v), (p[0] + i, p[1] + j) not in amt] += 1
-    return sides, tips, steep
-row = lambda a: a - 1 if a < 8 else 8 # the seventh block of rows is the one for drops
+            near = [(p[0] + x, p[1] + z) for x, z in SIDES]; kind = [1 if q in solid else 0 if q in amt else 2 for q in near] # water, land, air
+            over = [(p[0] + x, p[1] + z) for x, z in CORNERS]; run = np.zeros(2) # FluidState.getFlow
+            for q, d in zip(near, SIDES):
+                if q not in solid: run += np.array(d) * ((a - amt[q]) / 9 if q in amt else a / 9 if ground[q] == 'w' else 0)
+            l = np.hypot(*run); run = run / l if l > 1e-9 else run
+            out.append([a if p not in source else 8, *(corner(amt, solid, drops, p, *c) for c in CORNERS), *(land(solid, p, *c) for c in CORNERS), *kind, *(q not in amt and q not in solid for q in over), *run])
+    return out
+def rough(h, c): # the height of corner c from the other three and the tilt of the surface, which the mesh keeps in bytes
+    g = np.stack([h[:, 1] - h[:, 0] + h[:, 3] - h[:, 2], h[:, 2] - h[:, 0] + h[:, 3] - h[:, 1]], 1) / 2
+    v = np.stack([-g[:, 0], np.ones(len(h)), -g[:, 1]], 1); v = np.trunc(v / np.linalg.norm(v, axis=1)[:, None] * 127); gx, gz = -v[:, 0] / v[:, 1], -v[:, 2] / v[:, 1]
+    row = (h[:, c ^ 2] - h[:, c ^ 3]) * (1 if c & 1 else -1); col = (h[:, c ^ 1] - h[:, c ^ 3]) * (1 if c & 2 else -1)
+    return np.clip(((2 * gx - row) * (1 if c & 1 else -1) + h[:, c ^ 1] + (2 * gz - col) * (1 if c & 2 else -1) + h[:, c ^ 2]) / 2, 0, 1)
+def likely(count, ways, least): # logarithms, and what never came up is like the nearest that did
+    seen = np.nonzero(count.sum(1))[0]
+    if not len(seen): return np.full(count.shape, 255)
+    p = count[seen[np.argmin(np.abs(np.arange(len(count))[:, None] - seen), 1)]] / ways + least; return np.clip(255.5 + 16 * np.log(p / p.max(1, keepdims=True)), 0, 255)
 def main():
-    with mp.Pool() as pool: parts = pool.map(job, range(100, 116))
-    sides, tips, steep = (sum((p[k] for p in parts), collections.Counter()) for k in (0, 1, 2)); N = 98; img = np.zeros((9 * N, N, 3), 'u1'); wrong = 0
-    group = collections.defaultdict(dict)
-    for (a, lo, hi, inner, air), k in sides.items(): group[a, lo, hi].setdefault(inner, [0, 0])[air] += k
-    known = {}; known_full = {}
-    for key, g in group.items():
-        full = g.pop(72, [0, 0]); known_full[key] = int(full[1] > full[0]) if sum(full) else -1; wrong += min(full)
-        if not g: known[key] = known_full[key]; continue
-        xs = sorted(g); best = (sum(v[1] for v in g.values()), 0); best = min(best, (sum(v[0] for v in g.values()), 1))
-        for t in xs: # air up to t, or from t on
-            best = min(best, (sum(v[0] if x <= t else v[1] for x, v in g.items()), 2 + t), (sum(v[0] if x >= t else v[1] for x, v in g.items()), 128 + t))
-        wrong += best[0]; known[key] = best[1]
-    tip = {}
-    for a in range(1, 9):
-        for h in range(N):
-            if tips[a, h, True] + tips[a, h, False]: tip[a, h] = int(tips[a, h, True] > tips[a, h, False]); wrong_tip = min(tips[a, h, True], tips[a, h, False])
-    # what never came up is like the nearest that did
-    for a in range(1, 9):
-        ks = np.array([k[1:] for k in known if k[0] == a]); vs = [known[a, x, y] for x, y in ks]; fs = np.array([known_full[a, x, y] for x, y in ks]); ts = np.array([k[1] for k in tip if k[0] == a])
-        for x in range(N):
-            for y in range(N):
-                lo, hi = min(x, y), max(x, y); i = int(np.argmin(np.abs(ks - (lo, hi)).sum(1))); img[row(a) * N + y, x, 0] = vs[i]
-                i = int(np.argmin(np.abs(ks - (lo, hi)).sum(1) + 9999 * (fs < 0))); img[row(a) * N + y, x, 2] = fs[i]
-            img[row(a) * N, x, 1] = tip[a, int(ts[np.argmin(np.abs(ts - x))])]
-    ks = np.array(sorted({k[:2] for k in steep})); vs = [int(steep[x, y, True] > steep[x, y, False]) for x, y in ks]; wrong_steep = sum(min(steep[x, y, True], steep[x, y, False]) for x, y in ks)
-    for x in range(N):
-        for y in range(N): img[7 * N + y, x, 0] = vs[int(np.argmin(np.abs(ks - (x, y)).sum(1)))]
-    print(f'{sum(steep.values())} sides toward a drop, {100 * wrong_steep / sum(steep.values()):.2f} % told wrongly')
-    f = pathlib.Path(__file__).resolve().parent.parent / 'shaders/textures/edges.png'; Image.fromarray(img).save(f, optimize=True)
-    n = sum(sides.values()); print(f'{n} sides, {100 * wrong / n:.3f} % told wrongly; {f.stat().st_size} bytes')
+    with mp.Pool() as pool: A = np.array(sum(pool.map(job, range(24)), []), float)
+    a = A[:, 0].astype(int) - 1; h = A[:, 1:5]; n = np.where(h > 0.96, 0, A[:, 5:9]).astype(int); kind = A[:, 9:13].astype(int); air = kind == 2; run = A[:, 17:19]
+    k = np.clip(np.floor((h - 0.001) * 2048 + 1e-6), 0, 2047).astype(int); two = np.array([1, 2, 1.]); one = np.array([1, 1, 1e9])
+    fine = np.zeros((8, 4, 2048, 3)); far = np.zeros((8, 2, 64, 3)); tip = np.zeros((8, 2048, 2)); flow = np.zeros((8, 19, 2)); img = np.zeros((48, 2048, 3), 'u1')
+    toward = np.stack([-run[:, 0], run[:, 0], -run[:, 1], run[:, 1]], 1); b = np.where((np.abs(run).sum(1) < 1e-6)[:, None], 18, np.clip(np.round((toward + 1) * 8.5), 0, 17)).astype(int)
+    for c, (s, t) in enumerate(MEET):
+        shut = (kind[:, s] == 1).astype(int) + (kind[:, t] == 1); case = np.where(shut == 0, np.minimum(n[:, c], 1), 2 + (n[:, c] > 1)); gone = air[:, s].astype(int) + air[:, t]; m = shut < 2
+        np.add.at(fine, (a[m], case[m], k[m, c], gone[m]), 1); np.add.at(far, (a[m], shut[m], np.round(rough(h, c) * 63).astype(int)[m], gone[m]), 1)
+        m = (shut == 0) & (gone == 0); np.add.at(tip, (a[m], k[m, c], A[m, 13 + c].astype(int)), 1)
+        m = kind[:, c] != 1; np.add.at(flow, (a[m], b[m, c], air[m, c].astype(int)), 1)
+    for q in range(8):
+        for x in range(4): img[q * 4 + x] = likely(fine[q, x], two if x < 2 else one, 0.02)
+        for x in range(2): img[40 + q, x * 64:x * 64 + 64] = likely(far[q, x], two if x == 0 else one, 0.3)
+        img[32 + q, :, 0] = np.where(likely(tip[q], np.ones(2), 0.01)[:, 1] >= 254.5, 255, 0)
+        share = (flow[q, :, 1] + 0.3) / (flow[q].sum(1) + 0.6); all_ = (flow[q, :, 1].sum() + 1) / (flow[q].sum() + 2)
+        img[40 + q, 128:147, 0] = np.clip(128.5 + 16 * 0.7 * (np.log(share / (1 - share)) - np.log(all_ / (1 - all_))), 0, 255)
+    f = pathlib.Path(__file__).resolve().parent.parent / 'shaders/textures/edges.png'; Image.fromarray(img).save(f, optimize=True); print(f'{len(A)} blocks of water; {f.stat().st_size} bytes')
 if __name__ == '__main__': main()

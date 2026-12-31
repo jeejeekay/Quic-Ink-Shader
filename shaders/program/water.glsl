@@ -74,7 +74,7 @@ void main() {
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
 #ifdef WATER_EDGE
-    nook = nookIs = vec4(0.0);
+    nook = nookIs = nookHigh = vec4(0.0);
     runsTo = vec2(0.0);
     if (gl_Normal.y > 0.5 && isWater(blockId)) {
         float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
@@ -311,7 +311,14 @@ vec4 inkWater() {
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
     float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;
     // and along the top of every side with open air above it: so all water that stands up from the rest has an outline
-    if (upward < 0.5 && crest > 0.5 && far < 110.0) shore = min(sunk * 2.5, 0.5); // (a narrow one: the wide one is on top)
+    if (upward < 0.5 && crest > 0.5 && far < 110.0) {
+        shore = min(sunk * 2.5, 0.5); // (a narrow one: the wide one is on top)
+        // none where a stream pours straight over the edge: there its rim is level
+        if (blockId > ID_WATER && blockId < ID_WATER + 7) {
+            float rim = level_ / max(1.0 - sunk / 0.65, 0.05), along = seenPos.x + seenPos.z;
+            if (length(vec2(dFdx(rim), dFdy(rim))) < 0.02 * length(vec2(dFdx(along), dFdy(along)))) shore = 0.5;
+        }
+    }
     if (shore < 0.5) {
         float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
         float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;

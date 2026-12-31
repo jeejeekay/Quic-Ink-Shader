@@ -7,7 +7,8 @@
 #ifdef VSH
 out vec4 nook; // which corner this is (-x-z, +x-z, -x+z, +x+z), so that a pixel knows how near each one is ...
 flat out vec2 runsTo; // which way a stream runs
-out vec4 nookIs; // ... and what it is like: 64 * (land it touches + 1) + the water's height there in 36ths of a block
+out vec4 nookIs; // ... how much land it touches, + 2 ...
+out vec4 nookHigh; // ... and how high the water stands there in its block
 // height: of the corner in its block. dark: how much darker the corner is
 float landAt(float height, float dark) {
     float gap = 1.0 - height;
@@ -26,14 +27,16 @@ float landAt(float height, float dark) {
 void shoreCorner(vec3 toMiddle, float height, float dark) {
     vec2 s = step(toMiddle.xz, vec2(0.0)); // 1: on the side of +x, +z
     nook = vec4((1.0 - s.x) * (1.0 - s.y), s.x * (1.0 - s.y), (1.0 - s.x) * s.y, s.x * s.y);
-    nookIs = nook * (64.0 * (landAt(height, dark) + 1.0) + height * 36.0);
+    nookIs = nook * (landAt(height, dark) + 2.0);
+    nookHigh = nook * height;
 }
 #endif
 #ifdef FSH
 in vec4 nook;
 in vec4 nookIs;
+in vec4 nookHigh;
 flat in vec2 runsTo;
-uniform sampler2D edges; // which sides of a stream end in the air (tools/make_edges.py)
+uniform sampler2D edges; // what speaks for air beside water (tools/make_edges.py)
 // Two sides (1 land, 0 water, 0.5 not known yet) that meet at a corner that touches this much land
 void settle(float land, inout float a, inout float b) {
     if (land > 2.5) a = b = 1.0;
@@ -56,34 +59,50 @@ void settleAll(vec4 n, inout vec4 side) {
         settle(n.z, side.x, side.w); settle(n.w, side.y, side.w);
     }
 }
-// Does a stream end in the air at this side? one, two: the water's height at its corners, others: at the other two,
-// to: how much the stream runs across this side, and along it
-float airAt(int strength, float one, float two, vec2 others, vec2 to) {
-    ivec2 h = clamp(ivec2(vec2(min(one, two), max(one, two)) * 3.0 + 0.5), 0, 97);
-    float inner = others.x + others.y;
-    if (h.y == 97 && h.x < 97 && max(others.x, others.y) > 35.5 && inner < 71.0) return texelFetch(edges, ivec2(h.x, 7 * 98 + int((inner - max(others.x, others.y)) * 3.0 + 0.5)), 0).r * 255.0; // it runs toward a drop
-    vec3 says = floor(texelFetch(edges, ivec2(h.x, strength * 98 + h.y), 0).rgb * 255.0 + 0.5);
-    if (inner > 71.0) {
-        // water falls down right behind it
-        if (h.y < 97 || h.x == 97) return says.b;
-        // ... and on a second side. The height of the last corner tells how many of the two sides that meet there have air
-        // (all: 28, one: 39 or 42, none: 72 and more). Which one, only the direction of the stream knows: water that goes on
-        // pulls it once as hard as each drop pushes, air not at all, or five times if there is water below
-        if (h.x > 56 || h.x < 36) return step(float(h.x), 36.0);
-        to = abs(to);
-        return to.x < to.y * 0.75 || to.x > to.y * 2.9 ? 1.0 : 0.0;
+// Which open sides of this block end in the air? All sixteen cases are tried, and the one that fits best is taken: it must fit
+// the heights of the corners (to a 2000th of a block: beside a stream that ends there, a spring stands only 3 thousandths higher
+// than beside air), and the way the water runs. side: 1 land. high: the corners' heights, have: which ones this triangle knows
+vec4 airSides(int strength, vec4 side, vec4 n, vec4 high, vec4 have, vec2 run) {
+    vec3 l[4];
+    vec4 shut = side.xyxy + side.zzww;
+    for (int c = 0; c < 4; c++) {
+        l[c] = vec3(0.0);
+        if (shut[c] > 1.5) continue;
+        ivec2 at;
+        if (have[c] > 0.5) at = ivec2(clamp(int(high[c] * 2048.0 + 0.5), 0, 2047), (strength - 1) * 4 + (shut[c] < 0.5 ? int(clamp(n[c], 0.0, 1.0)) : n[c] > 1.5 ? 3 : 2));
+        else {
+            // the one corner that isn't in this triangle, roughly, from the other three and the tilt of the surface
+            float a = high[c ^ 1], b = high[c ^ 2], o = high[c ^ 3], sx = (c & 1) != 0 ? 1.0 : -1.0, sz = (c & 2) != 0 ? 1.0 : -1.0;
+            float guess = 0.5 * ((-2.0 * fall.x - (b - o) * sx) * sx + a + (-2.0 * fall.y - (a - o) * sz) * sz + b);
+            at = ivec2(int(clamp(guess, 0.0, 1.0) * 63.0 + 0.5) + (shut[c] > 0.5 ? 64 : 0), 39 + strength);
+        }
+        l[c] = texelFetch(edges, at, 0).rgb * 15.94 - 15.94;
     }
-    float v = says.r;
-    return v < 1.5 ? v : v < 127.5 ? step(inner, v - 1.5) : step(v - 128.5, inner);
+    vec4 toward = vec4(-run.x, run.x, -run.y, run.y), says;
+    for (int k = 0; k < 4; k++) says[k] = texelFetch(edges, ivec2(run == vec2(0.0) ? 146 : 128 + clamp(int((toward[k] + 1.0) * 8.5 + 0.5), 0, 17), 39 + strength), 0).r * 15.94 - 8.0;
+    // a spring always has water where it runs to
+    vec4 never = max(side, strength == 8 ? step(0.2, toward) : vec4(0.0)), best = vec4(0.0);
+    float most = -1.0e9;
+    for (int k = 0; k < 16; k++) {
+        vec4 air = vec4(k & 1, (k >> 1) & 1, (k >> 2) & 1, (k >> 3) & 1);
+        if (dot(air, never) > 0.5) continue;
+        ivec4 m = ivec4(air.xyxy + air.zzww + 0.5);
+        float fits = l[0][m.x] + l[1][m.y] + l[2][m.z] + l[3][m.w] + dot(air, says);
+        if (fits > most) { most = fits; best = air; }
+    }
+    // and where a stream runs straight over an edge it goes on, down: no line across it. (Only one a block wide: in a wider
+    // one it may as well be the rim of a pool, and that line must not have gaps)
+    vec4 shutIn = max(best, side);
+    if (strength > 1 && strength < 8) best *= 1.0 - step(0.9, toward) * vec4(vec2(shutIn.z * shutIn.w), vec2(shutIn.x * shutIn.y));
+    return best;
 }
 // How far to the land, in blocks, or for a stream to where it ends in the air; 1 for "too far to matter"
 float shoreAt() {
     bool stream = blockId > ID_WATER && blockId < ID_WATER + 8;
-    vec4 have = step(0.0002, nook), is = nookIs / max(nook, 0.0001);
+    vec4 have = step(0.0002, nook), high = nookHigh / max(nook, 0.0001), n = mix(vec4(-1.0), floor(nookIs / max(nook, 0.0001) + 0.5) - 2.0, have);
     // a full block of water stands lower at a corner that has air or a stream beside it: a spring on its own, or the rim of a pool
-    if (blockId == ID_WATER) stream = any(lessThan(abs(mod(is, 64.0) - 29.0) + 9.0 * (1.0 - have), vec4(2.8)));
-    if (!stream && !any(greaterThan(nookIs, nook * 120.0 + 0.01))) return 1.0; // open sea: no corner touches land
-    vec4 n = mix(vec4(-1.0), floor(is / 64.0) - 1.0, have), high = is - 64.0 * (n + 1.0);
+    if (blockId == ID_WATER) stream = any(lessThan(abs(high - 0.81) + 1.0 - have, vec4(0.075)));
+    if (!stream && !any(greaterThan(n, vec4(0.5)))) return 1.0; // open sea: no corner touches land
     vec4 side = vec4(0.5); // -x, +x, -z, +z
     settleAll(n, side);
     vec2 p = nook.yz + nook.w, base = seenPos.xz - p, q = base + clamp(p, 0.15, 0.85), r_ = base + clamp(1.0 - p, 0.15, 0.85); // (not fract(): at the rim of a block it jumps)
@@ -111,19 +130,10 @@ float shoreAt() {
     side = step(0.75, side);
     vec4 tip = step(0.5, n);
     if (stream) {
-        // the one corner that isn't in this triangle, from the other three and the slope
-        vec2 s = fall * 36.0;
-        if (have.x < 0.5) high.x = floor(high.w + s.x + s.y + 0.5);
-        if (have.y < 0.5) high.y = floor(high.z - s.x + s.y + 0.5);
-        if (have.z < 0.5) high.z = floor(high.y + s.x - s.y + 0.5);
-        if (have.w < 0.5) high.w = floor(high.x - s.x - s.y + 0.5);
-        int strength = blockId == ID_WATER ? 8 : 7 - (blockId - ID_WATER); // which block of rows
-        
-        if (side.x < 0.5) side.x = airAt(strength, high.x, high.z, high.yw, runsTo);
-        if (side.y < 0.5) side.y = airAt(strength, high.y, high.w, high.xz, runsTo);
-        if (side.z < 0.5) side.z = airAt(strength, high.x, high.y, high.zw, runsTo.yx);
-        if (side.w < 0.5) side.w = airAt(strength, high.z, high.w, high.xy, runsTo.yx);
-        for (int k = 0; k < 4; k++) if (tip[k] < 0.5 && have[k] > 0.5) tip[k] = step(0.002, texelFetch(edges, ivec2(clamp(int(high[k] * 3.0 + 0.5), 0, 97), strength * 98), 0).g);
+        int strength = blockId == ID_WATER ? 8 : 8 - (blockId - ID_WATER);
+        float l = length(runsTo);
+        side = max(side, airSides(strength, side, n, high, have, l > 0.5 ? runsTo / l : vec2(0.0)));
+        for (int k = 0; k < 4; k++) if (tip[k] < 0.5 && have[k] > 0.5) tip[k] = step(0.5, texelFetch(edges, ivec2(clamp(int(high[k] * 2048.0 + 0.5), 0, 2047), 31 + strength), 0).r);
     }
     vec4 s = mix(vec4(1.0), d, side);
     // corners that only touch the tip of a block, or of the air: there the line goes round

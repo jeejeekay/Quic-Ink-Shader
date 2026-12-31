@@ -28,7 +28,6 @@ flat out float dip;
 flat out vec3 below;
 out vec3 onSky;
 out vec3 onClouds;
-out vec3 onStars; // turned along with them
 #include "/lib/night.glsl"
 flat out vec3 cloudLight;
 flat out vec3 cloudWarm;
@@ -54,7 +53,6 @@ void main() {
         gl_Position = ftransform();
         ray = mat3(gbufferModelViewInverse) * (gl_ModelViewMatrix * gl_Vertex).xyz;
     }
-    onStars = vec3(ray.x * sun.x + ray.y * sun.y, ray.y * sun.x - ray.x * sun.y, ray.z);
 #ifdef PLANETS
     planetsNow();
 #endif
@@ -83,7 +81,6 @@ flat in float dip;
 flat in vec3 below;
 in vec3 onSky;
 in vec3 onClouds;
-in vec3 onStars;
 flat in vec3 cloudLight;
 flat in vec3 cloudWarm;
 flat in vec3 cloudCool;
@@ -150,13 +147,9 @@ void main() {
     if (renderStage == MC_RENDER_STAGE_SKY) {
         vec3 dir = lifted(normalize(ray), dip), color = paintedSky(dir);
         if (dir.y > 0.0 && t.x < 1.0 && rainStrength < 1.0) {
-            vec3 bare = color;
             float clear_ = (1.0 - rainStrength) * smoothstep(0.0, 0.16, dir.y);
-#ifdef MILKY_WAY
-            color = milkyWay(color, normalize(onStars), t.w * t.w * clear_);
-#endif
 #ifdef PLANETS
-            color = planetsOver(color, bare, normalize(ray), (1.0 - t.x) * clear_);
+            color = planetsOver(color, normalize(ray), (1.0 - t.x) * clear_);
 #endif
         }
 #ifdef CLOUDS
