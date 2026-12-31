@@ -99,8 +99,6 @@ option.GLOW_BEAMS=Glowing beams
 option.GLOW_BEAMS.comment=Beams, attack warnings, flames, sparks and other things the game draws at full brightness get a halo.
 
 screen.WEATHER_SCREEN=Weather
-option.WET_GROUND=Wet ground
-option.WET_GROUND.comment=Blocks under the open sky get darker and richer, flat ground shines. It dries slowly after the rain.
 option.SNOW_LIGHT=Snowy light
 option.SNOW_LIGHT.comment=A pale, cool sky and whiter mist when it snows.
 option.LIGHTNING=Lightning in the clouds
@@ -109,7 +107,3 @@ option.STORM_SKY=Stormy sky
 option.STORM_SKY.comment=Darker, violet clouds in a thunderstorm.
 option.RAINBOW=Rainbow
 option.RAINBOW.comment=Stands across from the sun for a minute or two after the rain.
-option.RAIN_DROPS=Painted rain
-option.RAIN_DROPS.comment=Drops that fall freely, each at a place of its own, in the colours of the sky.
-option.SNOW_FLAKES=Painted snow
-option.SNOW_FLAKES.comment=Flakes of sixteen shapes that swing, spin and tumble.

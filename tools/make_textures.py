@@ -65,34 +65,6 @@ def dome(n=1024):
 def paper(n=256):
     """The grain of cold-pressed paper: soft bumps, no dots"""
     a = fbm2(n, 24, 3, 900) + .5 * fbm2(n, 9, 2, 910); return flat(a) * .7 + .15
-def flakes(n=512):
-    """Sixteen snowflakes in 4 x 4 fields: a few fat dabs of a wet brush round a middle, always six arms, all of it run together
-    and a little crooked. Simple on purpose. Units: 1 is the size of the flake, a field reaches out to 1.25. r: distance to its
-    edge, 0.5 on it, g: the wash inside"""
-    m = n // 4; Y, X = np.mgrid[0:m, 0:m]; X = (X + .5) / m * 2.5 - 1.25; Y = (Y + .5) / m * 2.5 - 1.25; out = np.zeros((n, n, 3)); wash = flat(fbm2(n, 7, 3, 990)); rnd = R(31)
-    def field(): # a hand that isn't quite steady: bent a little, then folded into half of one arm
-        q = rnd.uniform(0, 6.28, 6); x = X + .045 * np.sin(2.3 * Y + q[0]) + .025 * np.sin(4.1 * Y + 2 * X + q[1]); y = Y + .045 * np.sin(2.3 * X + q[2]) + .025 * np.sin(4.1 * X - 2 * Y + q[3])
-        h = np.hypot(x, y) * (1 + .05 * np.sin(np.arctan2(y, x) + q[4])); a = np.abs((np.arctan2(y, x) + np.pi / 6) % (np.pi / 3) - np.pi / 6); return h, h * np.cos(a), h * np.sin(a)
-    def run(*d, k=.09): # wet paint runs together where two dabs touch
-        o = d[0]
-        for e in d[1:]: w = np.clip(.5 + .5 * (e - o) / k, 0, 1); o = e * (1 - w) + o * w - k * w * (1 - w)
-        return o
-    def make(k):
-        h, u, v = field()
-        arm = lambda s, e, l=.86: np.hypot(u - np.clip(u, 0, l), v) - (s + (e - s) * np.clip(u / l, 0, 1))
-        drop = lambda f, s, away=0.: np.hypot(u - f, v - away) - s
-        def twig(f, l, s): c = np.array([.5, .866]) * l; t = np.clip(((u - f) * c[0] + v * c[1]) / (l * l), 0, 1); return np.hypot(u - f - t * c[0], v - t * c[1]) - s
-        return [lambda: run(arm(.15, .15), h - .26), # six fat arms
-                lambda: run(arm(.12, .10), drop(.84, .19), h - .24), # with a round end
-                lambda: run(arm(.12, .12), twig(.52, .27, .10)), # one fork
-                lambda: run(arm(.22, .13, .84), h - .32), # a soft star
-                lambda: run(arm(.12, .11), drop(.52, .20), h - .20), # beads
-                lambda: run(arm(.12, .10), twig(.40, .24, .09), twig(.68, .17, .085)), # a little fir
-                lambda: run(drop(.62, .25), h - .34, k=.16), # a flower
-                lambda: run(arm(.11, .12), twig(.66, .24, .10), h - .30)][k % 8]() # a heart and forks
-    for k in range(16):
-        d = make(k); i, j = k // 4 * m, k % 4 * m; out[i:i + m, j:j + m, 0] = np.clip(.5 - d / .8, 0, 1); out[i:i + m, j:j + m, 1] = wash[i:i + m, j:j + m]
-    return out
 if __name__ == '__main__':
     b = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype('u1')
     r = ripples(); r[..., 3] = paper()
@@ -100,5 +72,4 @@ if __name__ == '__main__':
     Image.fromarray(b(paint()), 'RGBA').save(OUT / 'paint.png', optimize=True)
     Image.fromarray(b(dome()), 'RGBA').save(OUT / 'dome.png', optimize=True)
     Image.fromarray(b(clouds())[..., :3], 'RGB').save(OUT / 'clouds.png', optimize=True)
-    Image.fromarray(b(flakes()), 'RGB').save(OUT / 'flakes.png', optimize=True)
-    for f in ('ripples', 'paint', 'dome', 'clouds', 'flakes'): (OUT / f'{f}.png.mcmeta').write_text('{"texture":{"blur":true,"clamp":false}}\n')
+    for f in ('ripples', 'paint', 'dome', 'clouds'): (OUT / f'{f}.png.mcmeta').write_text('{"texture":{"blur":true,"clamp":false}}\n')

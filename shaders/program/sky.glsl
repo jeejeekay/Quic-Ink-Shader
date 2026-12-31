@@ -122,7 +122,7 @@ uniform vec4 lightningBoltPosition; // seen from the camera; w: there is one
 // After the rain: six washes side by side, thin enough for the sky to show through. (A real one only shows with a low
 // sun; this one always stands across from it at the same height, or nobody would see it by day)
 vec3 rainbow(vec3 sky, vec3 dir, float cover) {
-    float much = smoothstep(0.10, 0.45, dampGround) * (1.0 - rainStrength) * (1.0 - snowy) * smoothstep(0.02, 0.25, sun.y) * smoothstep(0.03, 0.20, abs(sun.x));
+    float much = smoothstep(0.10, 0.45, afterRain) * (1.0 - rainStrength) * (1.0 - snowy) * smoothstep(0.02, 0.25, sun.y) * smoothstep(0.03, 0.20, abs(sun.x));
     if (much <= 0.0) return sky;
     float d = dot(dir, normalize(vec3(-sign(sun.x), -0.16, 0.40)));
     if (d >= 0.7385 || d <= 0.6294 || dir.y < 0.0) return sky; // the cosines of 0.74 and 0.89

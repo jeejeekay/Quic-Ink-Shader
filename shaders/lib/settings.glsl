@@ -24,9 +24,6 @@
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 
 // ---- Weather
-#define RAIN_DROPS // Free drops in the colours of the sky instead of the game's strips of rain
-#define SNOW_FLAKES // Free flakes that swing, spin and tumble instead of the game's strips of snow
-//#define WET_GROUND // Blocks under the open sky get darker and glossy in the rain, and dry slowly
 #define SNOW_LIGHT // A pale, cool sky and whiter mist when it snows
 #define LIGHTNING // Lightning lights up the clouds round it, and the bolt has a halo
 #define STORM_SKY // Darker, violet clouds in a thunderstorm

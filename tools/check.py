@@ -22,7 +22,7 @@ vec4 U_ft() { return (U_p * U_mv) * vec4(A_pos, 1.0); }'''
 SUB = {'gl_ModelViewMatrix': 'U_mv', 'gl_Vertex': 'vec4(A_pos, 1.0)', 'gl_Color': 'A_col', 'gl_Normal': 'A_n', 'gl_ProjectionMatrix': 'U_p', 'gl_MultiTexCoord0': 'vec4(A_uv, 0.0, 1.0)',
        'gl_MultiTexCoord1': 'vec4(A_lm, 0.0, 1.0)', 'gl_TextureMatrix[0]': 'mat4(1.0)', 'gl_TextureMatrix[1]': 'mat4(1.0/256.0,0,0,0, 0,1.0/256.0,0,0, 0,0,1,0, 0.03125,0.03125,0,1)', 'ftransform()': 'U_ft()'}
 CREATE = '''void clrwl_computeFragment(vec4 s, out vec4 c, out vec2 l, out float ao, out vec4 o) { c = s; l = vec2(0.5); ao = 1.0; o = vec4(0.0); }'''
-WEATHER = 'RAIN_DROPS SNOW_FLAKES WET_GROUND SNOW_LIGHT LIGHTNING STORM_SKY RAINBOW'.split()
+WEATHER = 'SNOW_LIGHT LIGHTNING STORM_SKY RAINBOW'.split()
 FULL = ('final', 'composite', 'composite1')
 def patch(src, name, stage):
     if name in FULL and stage == 'vsh': src = src.replace('ftransform()', 'vec4(A_pos.xy * 2.0 - 1.0, 0.0, 1.0)').replace('gl_MultiTexCoord0', 'vec4(A_pos, 1.0)')
@@ -59,7 +59,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {k: False for k in WEATHER}, {k: True for k in WEATHER}, {'LIVING_LIQUIDS': True}, *({k: False} for k in WEATHER if name in ('gbuffers_weather', 'gbuffers_skybasic', 'gbuffers_terrain_cutout')), {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {k: False for k in WEATHER}, {k: True for k in WEATHER}, {'LIVING_LIQUIDS': True}, *({k: False} for k in WEATHER if name in ('gbuffers_skybasic', 'gbuffers_terrain_cutout')), {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H
