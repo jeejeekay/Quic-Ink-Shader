@@ -8,28 +8,26 @@
 #define WATER_COVER 100 // [0 25 50 75 100 125 150 175 200]
 #define SURFACE_BELOW 60 // [0 10 20 30 40 50 60 70 80 90 100]
 #define WATER_EDGE // A pale, soft line where water meets blocks or ends in the air, and round the top of it in tanks
-#define WATER_WASH 75 // [0 25 50 75 100 125 150 200]
+#define WATER_WASH 50 // [0 25 50 75 100 125 150 200]
 #define WATER_SHINE 125 // [0 25 50 75 100 125 150]
 #define SUN_SHINE 150 // [0 25 50 75 100 125 150 175 200]
 #define WHITE_SHINE 50 // [0 25 50 75 100 125 150]
-#define WATER_BIOME 100 // [0 10 20 25 30 40 50 60 70 80 90 100]
+#define WATER_BIOME 50 // [0 10 20 25 30 40 50 60 70 80 90 100]
 
 // ---- Sky
 #define SKY // Painted skies: the overworld, the Moon, the orbits
 #define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
 #define CLOUDS // Coloured brush strokes for clouds. Need the painted sky
 #define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]
-#define CURVE 32 // [0 16 24 32 40 48 64 96 128]
+#define CURVE 16 // [0 16 24 32 40 48 64 96 128]
 #define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
 
 // ---- Weather
-#define PAINTED_RAIN // Rain as thin strokes of paint that lean with the wind
-#define PAINTED_SNOW // Snow as dabs of white that sway as they fall
-#define RAIN_RINGS // Rings on the water where drops land
-#define WET_GROUND // Blocks under the open sky get darker and glossy in the rain, and dry slowly
+#define RAIN_DROPS // Free drops in the colours of the sky instead of the game's strips of rain
+#define SNOW_FLAKES // Free flakes that swing, spin and tumble instead of the game's strips of snow
+//#define WET_GROUND // Blocks under the open sky get darker and glossy in the rain, and dry slowly
 #define SNOW_LIGHT // A pale, cool sky and whiter mist when it snows
-#define RAIN_LOOK 1 // [1 2 3]
 #define LIGHTNING // Lightning lights up the clouds round it, and the bolt has a halo
 #define STORM_SKY // Darker, violet clouds in a thunderstorm
 #define RAINBOW // A rainbow for a minute or two after the rain
@@ -48,7 +46,7 @@
 #define GLOW_LIFE 100 // [0 25 50 75 100 125 150 200]
 #define HELD_LIGHT // A torch in the hand lights the way
 //#define LAVA // Lava that flows and breathes
-#define LIVING_LIQUIDS // Oil, fuels, acid and the like as moving paint
+//#define LIVING_LIQUIDS // Oil, fuels, acid and the like as moving paint
 
 // ---- For checking the pack
 #define TEST_VIEW 0 // [0 1 2]

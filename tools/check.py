@@ -22,7 +22,7 @@ vec4 U_ft() { return (U_p * U_mv) * vec4(A_pos, 1.0); }'''
 SUB = {'gl_ModelViewMatrix': 'U_mv', 'gl_Vertex': 'vec4(A_pos, 1.0)', 'gl_Color': 'A_col', 'gl_Normal': 'A_n', 'gl_ProjectionMatrix': 'U_p', 'gl_MultiTexCoord0': 'vec4(A_uv, 0.0, 1.0)',
        'gl_MultiTexCoord1': 'vec4(A_lm, 0.0, 1.0)', 'gl_TextureMatrix[0]': 'mat4(1.0)', 'gl_TextureMatrix[1]': 'mat4(1.0/256.0,0,0,0, 0,1.0/256.0,0,0, 0,0,1,0, 0.03125,0.03125,0,1)', 'ftransform()': 'U_ft()'}
 CREATE = '''void clrwl_computeFragment(vec4 s, out vec4 c, out vec2 l, out float ao, out vec4 o) { c = s; l = vec2(0.5); ao = 1.0; o = vec4(0.0); }'''
-WEATHER = 'PAINTED_RAIN PAINTED_SNOW RAIN_RINGS WET_GROUND SNOW_LIGHT LIGHTNING STORM_SKY RAINBOW'.split()
+WEATHER = 'RAIN_DROPS SNOW_FLAKES WET_GROUND SNOW_LIGHT LIGHTNING STORM_SKY RAINBOW'.split()
 FULL = ('final', 'composite', 'composite1')
 def patch(src, name, stage):
     if name in FULL and stage == 'vsh': src = src.replace('ftransform()', 'vec4(A_pos.xy * 2.0 - 1.0, 0.0, 1.0)').replace('gl_MultiTexCoord0', 'vec4(A_pos, 1.0)')
@@ -33,8 +33,14 @@ def patch(src, name, stage):
     if used: src = re.sub(r'gl_FragData\[(\d)\]', r'U_frag\1', src).replace('#version 330 compatibility', '#version 330 compatibility' + ''.join(f'\nlayout(location = {i}) out vec4 U_frag{i};' for i in used), 1)
     head = '#version 410 core\n' + ''.join(f'#define MC_RENDER_STAGE_{k} {i}\n' for i, k in enumerate('NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID'.split())) + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
     return src.replace('#version 330 compatibility', head, 1)
+def strict(src, name):
+    """What NVIDIA's compiler refuses although Mesa takes it: an out variable written at a place that is worked out"""
+    for n in re.findall(r'^\s*(?:flat |smooth |noperspective )?out \w+ (\w+)', src, re.M):
+        m = re.search(r'\b' + n + r'\s*\[\s*[a-zA-Z_][^\]]*\]\s*(\.\w+\s*)?[-+*/]?=[^=]', src)
+        if m: sys.exit(f'{name}: NVIDIA refuses "{m[0]}"')
+    return src
 def program(ctx, world, name, opts={}):
-    try: return ctx.program(*(patch(expand(f'world_{world}/{name}.{e}', opts), name, e) for e in ('vsh', 'fsh')))
+    try: return ctx.program(*(patch(strict(expand(f'world_{world}/{name}.{e}', opts), name), name, e) for e in ('vsh', 'fsh')))
     except Exception as e: sys.exit(f'{world}/{name} {opts}: {e}')
 def custom(kw):
     """Custom uniforms of shaders.properties, from the game's values in kw"""
@@ -53,7 +59,7 @@ def main():
     names = sorted({f.stem for f in (S / 'world_overworld').iterdir()})
     for w in sorted(S.glob('world_*')):
         for name in sorted({f.stem for f in w.iterdir()}):
-            for o in ({}, {k: False for k in WEATHER}, *({k: False} for k in WEATHER if name in ('gbuffers_weather', 'gbuffers_skybasic', 'gbuffers_terrain_cutout')), {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
+            for o in ({}, {k: False for k in WEATHER}, {k: True for k in WEATHER}, {'LIVING_LIQUIDS': True}, *({k: False} for k in WEATHER if name in ('gbuffers_weather', 'gbuffers_skybasic', 'gbuffers_terrain_cutout')), {'TEST_VIEW': 1}, {'TEST_VIEW': 2}, {'WATER': False}, {'WATER_SHINE': 0, 'SUN_SHINE': 0, 'WHITE_SHINE': 0, 'WATER_WASH': 0, 'WATER_EDGE': False}, {'GLOW': False, 'LAVA': True}, {'LIVING_LIQUIDS': False}, {'LAVA': True, 'WATER_EDGE': False}, {'SKY': False}, {'CLOUDS': False}, {'BLOCK_LIGHT': False, 'INK_EDGES': 0, 'MIST': 0}, {'INK_EDGES': 0, 'TEST_VIEW': 1}) if name in ('final', 'gbuffers_water', 'gbuffers_terrain_solid', 'gbuffers_terrain_cutout', 'gbuffers_block', 'gbuffers_entities', 'composite', 'gbuffers_skybasic', 'gbuffers_skytextured') else ({},): program(ctx, w.name[6:], name, o); n += 1
     print(n, 'programs compile')
     # scene: a row of squares at 40 blocks, looking along -z, in the game's projection
     W, H = 160, 32; near_, far = .05, 1024.; f = 1.2; asp = W / H

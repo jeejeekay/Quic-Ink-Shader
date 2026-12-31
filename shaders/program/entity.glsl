@@ -115,6 +115,10 @@ void main() {
         shine = color.rgb * full * color.a * (textureSize(gtexture, 0).x <= 8 ? power : 0.9 * glowOf(color.rgb) * smoothstep(0.20, 0.55, 1.0 - least / max(most, 0.01)));
     }
 #endif
+#if defined PARTICLES && defined RAIN_DROPS
+    // the game's splashes: untinted, in a hard blue of their own. In the rain they get the pale paint of our drops
+    if (rainStrength > 0.05 && tint.g > 0.95 && tint.r > 0.95 && color.b > 0.55 && color.r < 0.45 && color.b - color.r > 0.35) color.rgb = mix(vec3(0.80, 0.91, 1.12), vec3(1.0), color.g * 0.6);
+#endif
     color.rgb *= texture(lightmap, lmcoord).rgb;
     color.rgb = gameFog(color.rgb, fogDistance(seenPos), seenPos);
 #ifdef HAND

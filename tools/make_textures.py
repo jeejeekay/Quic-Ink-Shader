@@ -65,40 +65,35 @@ def dome(n=1024):
 def paper(n=256):
     """The grain of cold-pressed paper: soft bumps, no dots"""
     a = fbm2(n, 24, 3, 900) + .5 * fbm2(n, 9, 2, 910); return flat(a) * .7 + .15
-def flakes(px=128, tall=8, many=58, near=0.05):
-    """Snow as dabs of the brush, no two alike: one block wide, eight high. r: distance to the edge of the nearest one, 0.5 on
-    it, g: how much paint is in it, b: how pale"""
-    r = R(77); h = px * tall; y, x = np.mgrid[0:h, 0:px]; x = (x + .5) / px; y = (y + .5) / px
-    best = np.full(x.shape, 9.); much = np.zeros(x.shape); pale = np.zeros(x.shape); spots = []
-    def disc(p, q, c, s): return np.hypot(p - c[0], q - c[1]) - s
-    def stroke(p, q, a, b, s, e): # from a to b, s thick at first and e in the end
-        d = np.array(b) - a; t = np.clip(((p - a[0]) * d[0] + (q - a[1]) * d[1]) / (d @ d), 0, 1); return np.hypot(p - a[0] - t * d[0], q - a[1] - t * d[1]) - (s + (e - s) * t)
-    for k in range(many):
-        kind = ('star', 'star', 'star', 'star', *['clump'] * 6, *['dab'] * 5, *['lump'] * 5, *['spray'] * 4)[k] if k < 24 else ('crumb', 'dab', 'lump')[k % 3]
-        for _ in range(400): # not on top of each other
-            size = {'star': r.uniform(.050, .085), 'clump': r.uniform(.035, .058), 'dab': r.uniform(.020, .045), 'lump': r.uniform(.016, .034), 'spray': r.uniform(.035, .05), 'crumb': r.uniform(.009, .016)}[kind]
-            c = np.array([r.uniform(.09 + size, .91 - size), r.uniform(0, tall)])
-            if kind == 'star': c = np.array([(.2, .7, .45, .8)[k], tall * (k + r.uniform(.2, .8)) / 4]) # far from one another
-            if all(np.hypot(c[0] - o[0], (c[1] - o[1] + tall / 2) % tall - tall / 2) > size + s + .05 for o, s in spots): break
-        spots.append((c, size)); p = x - c[0]; q = (y - c[1] + tall / 2) % tall - tall / 2; a = np.arctan2(q, p); turn = r.uniform(0, 6.28)
-        if kind == 'star': # six arms, drawn by hand: none as long as the next
-            d = disc(p, q, (0, 0), size * .16)
-            for i in range(6):
-                t = turn + i * np.pi / 3 + r.normal(0, .10); l = size * r.uniform(.72, 1.05); u = np.array([np.cos(t), np.sin(t)]); d = np.minimum(d, stroke(p, q, np.zeros(2), u * l, size * .15, size * .08))
-                if r.random() < .8:
-                    for s in (-1, 1): v = np.array([np.cos(t + s * .95), np.sin(t + s * .95)]); d = np.minimum(d, stroke(p, q, u * l * .52, u * l * .52 + v * l * r.uniform(.22, .38), size * .10, size * .06))
-        elif kind == 'clump':
-            d = np.full(x.shape, 9.)
-            for i in range(r.integers(4, 7)): t = r.uniform(0, 6.28); d = np.minimum(d, disc(p, q, np.array([np.cos(t), np.sin(t)]) * size * r.uniform(.2, .62), size * r.uniform(.22, .48)))
-        elif kind == 'dab': # one short, bent stroke
-            u = np.array([np.cos(turn), np.sin(turn)]); v = np.array([-u[1], u[0]]) * size * r.uniform(-.5, .5); d = np.minimum(stroke(p, q, -u * size, v, size * .16, size * .42), stroke(p, q, v, u * size, size * .42, size * .10))
-        elif kind == 'spray': # a drop and what flew off it
-            d = disc(p, q, (0, 0), size * .36)
-            for i in range(r.integers(3, 6)): t = r.uniform(0, 6.28); d = np.minimum(d, disc(p, q, np.array([np.cos(t), np.sin(t)]) * size * r.uniform(.62, 1.), size * r.uniform(.09, .20)))
-        else: d = np.hypot(p, q) - size * (1 + .20 * np.sin(2 * a + turn) + .13 * np.sin(3 * a + turn * 2) + .06 * np.sin(5 * a + turn * 3))
-        paint_ = r.uniform(.45, .95) if kind != 'star' else r.uniform(.7, .95); w = d < best
-        best = np.where(w, d, best); much = np.where(w, paint_, much); pale = np.where(w, r.uniform(0, 1), pale)
-    return np.stack([.5 - best / near * .5, much, pale], -1)
+def flakes(n=512):
+    """Sixteen snowflakes as one would paint them, in 4 x 4 fields. Units: 1 is the size of the flake, a field reaches out to 1.25.
+    r: distance to its edge, 0.5 on it, g: the wash inside"""
+    r = R(77); m = n // 4; y, x = np.mgrid[0:m, 0:m]; x = (x + .5) / m * 2.5 - 1.25; y = (y + .5) / m * 2.5 - 1.25; out = np.zeros((n, n, 3))
+    wash = fbm2(n, 7, 3, 990); wash = flat(wash)
+    disc = lambda c, s: np.hypot(x - c[0], y - c[1]) - s
+    way = lambda t: np.array([np.cos(t), np.sin(t)])
+    def stroke(a, b, s, e): # from a to b, s thick at first and e in the end
+        d = b - a; t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / (d @ d), 0, 1); return np.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1]) - (s + (e - s) * t)
+    O = np.zeros(2)
+    def star(twigs, thick, heart, tip=0.):
+        d = disc(O, heart); turn = r.uniform(0, 1)
+        for i in range(6): # drawn by hand: no arm quite like the next
+            t = turn + i * np.pi / 3 + r.normal(0, .05); l = r.uniform(.86, 1.02); u = way(t); d = np.minimum(d, stroke(O, u * l, thick * 1.15, thick * .7))
+            if tip: d = np.minimum(d, disc(u * l, tip))
+            for f, s in twigs:
+                for k in (-1, 1): d = np.minimum(d, stroke(u * l * f, u * l * f + way(t + k * r.uniform(.85, 1.1)) * s * r.uniform(.85, 1.15), thick * .85, thick * .5))
+        return d
+    def plate(petals, deep): # a flower-like plate
+        a = np.arctan2(y, x); h = np.hypot(x, y); return (h - (.80 + deep * np.cos(petals * a + r.uniform(0, 6)) + .04 * np.sin(2 * a + 1))) * .8
+    def clump(k): # several that stuck together
+        d = np.full(x.shape, 9.)
+        for i in range(k): t = i * 6.28 / k + r.normal(0, .5); d = np.minimum(d, disc(way(t) * r.uniform(.28, .46), r.uniform(.32, .46)))
+        return d
+    D = [star([(.55, .34)], .10, .20), star([(.38, .26), (.68, .28)], .085, .16), star([(.62, .24)], .10, .30, .13), star([], .13, .24, .17),
+         star([(.50, .40)], .09, .14), plate(6, .16), plate(6, .24), plate(5, .20), clump(4), clump(5), clump(6), clump(3), star([(.30, .30), (.74, .22)], .10, .18), plate(6, .09), plate(3, .10) + .12, plate(2, .14) + .10]
+    for k, d in enumerate(D):
+        i, j = k // 4 * m, k % 4 * m; out[i:i + m, j:j + m, 0] = np.clip(.5 - d / .8, 0, 1); out[i:i + m, j:j + m, 1] = wash[i:i + m, j:j + m]
+    return out
 if __name__ == '__main__':
     b = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype('u1')
     r = ripples(); r[..., 3] = paper()
