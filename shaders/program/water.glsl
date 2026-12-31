@@ -22,7 +22,7 @@ out float sunk; // on a side: how far below the water's edge, 0.65 at its foot
 flat out float turned; // how much light this side or slope gets
 out float crest; // 1 where a side has open air above it, 0 where more water stands on it
 out float level_; // on top: how high the water stands in its block
-flat out vec4 biome; // its colour, and how much of it shows
+out vec4 biome; // its colour, and how much of it shows
 uniform sampler2D gtexture;
 in vec4 mc_midTexCoord;
 in vec4 at_midBlock; // from here to the middle of the block, in 64ths
@@ -114,7 +114,7 @@ in float sunk;
 flat in float turned;
 in float crest;
 in float level_;
-flat in vec4 biome;
+in vec4 biome;
 #include "/lib/shore.glsl"
 
 // More of what is worked out once per frame (see lib/liquid.glsl)
@@ -296,10 +296,10 @@ vec4 inkWater() {
 #endif
 #ifdef RAIN_RINGS
     float drops = rainStrength * (1.0 - snowy) * smoothstep(0.92, 0.96, lmcoord.y); // only under the open sky
-    if (drops > 0.02 && upward > 0.5 && far < 48.0) {
-        float ring = dropRings(seenPos.xz + cameraPosition.xz, time, drops * 0.50, pixel);
-        color = mix(color, mix(seaInk0, vec3(1.0), 0.6) * lit, ring * 0.70);
-        alpha = max(alpha, ring * 0.70);
+    if (drops > 0.02 && upward > 0.5 && far < 72.0) {
+        float ring = dropRings(seenPos.xz + cameraPosition.xz, time, drops, far * 2.0 / (gbufferProjection[1][1] * viewHeight)) * (0.42 - 0.42 * smoothstep(40.0, 72.0, far));
+        color = mix(color, mix(seaInk0, vec3(1.0), 0.5) * lit, ring);
+        alpha = max(alpha, ring);
     }
 #endif
 #ifdef WATER_EDGE

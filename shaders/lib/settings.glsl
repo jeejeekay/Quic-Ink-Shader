@@ -29,7 +29,7 @@
 #define RAIN_RINGS // Rings on the water where drops land
 #define WET_GROUND // Blocks under the open sky get darker and glossy in the rain, and dry slowly
 #define SNOW_LIGHT // A pale, cool sky and whiter mist when it snows
-#define FROST // White settles on grass and leaves the longer it snows, and melts again
+#define RAIN_LOOK 1 // [1 2 3]
 #define LIGHTNING // Lightning lights up the clouds round it, and the bolt has a halo
 #define STORM_SKY // Darker, violet clouds in a thunderstorm
 #define RAINBOW // A rainbow for a minute or two after the rain

@@ -14,9 +14,9 @@ flat out int blockId;
 flat out float kind;
 out float life;
 out vec2 place;
-#if defined WET_GROUND || (defined FROST && defined CUTOUT)
+#ifdef WET_GROUND
 #define WEATHERED
-out vec3 weathered; // wet (up to 0.5 on sides, 1 on top), white, and the shade without the block's own tint
+out float weathered; // how wet: up to 0.5 on sides, 1 on top
 #endif
 #include "/lib/glow.glsl"
 #include "/lib/paper.glsl"
@@ -46,8 +46,7 @@ void main() {
     lmcoord.x = withHeld(lmcoord.x, seenPos);
 #ifdef WEATHERED
     float open = smoothstep(0.92, 0.96, lmcoord.y) * (blockId >= ID_GLOW && blockId != ID_GRASS ? 0.0 : 1.0), roof = step(0.9, gl_Normal.y);
-    weathered = vec3(dampGround * open * (0.5 + 0.5 * roof), frosted * open * roof, 0.0);
-    if (weathered.y > 0.0) weathered.z = dot(blockLight(gl_Normal, gl_Color.a, lmcoord.y), vec3(0.33));
+    weathered = dampGround * open * (0.5 + 0.5 * roof);
 #endif
     kind = KIND_BLOCK;
 #ifdef CUTOUT
@@ -77,9 +76,9 @@ flat in int blockId;
 flat in float kind;
 in float life;
 in vec2 place;
-#if defined WET_GROUND || (defined FROST && defined CUTOUT)
+#ifdef WET_GROUND
 #define WEATHERED
-in vec3 weathered;
+in float weathered;
 #endif
 #if defined WET_GROUND && defined PAINTED_SKY
 uniform vec3 seaSky0; // the sky's colours from the horizon up, once per frame
@@ -101,24 +100,15 @@ void main() {
     vec3 color = pic.rgb * tint;
     float glow = 0.0, inner = 0.0, dist = fogDistance(seenPos);
     vec3 shine = vec3(0.0);
-#ifdef WEATHERED
-    float gloss = 0.0;
 #ifdef WET_GROUND
-    if (weathered.x > 0.02) { // like wet paper: darker and richer, and pools on flat ground
-        color *= 1.0 - 0.60 * min(weathered.x * 1.4, 1.0) * (1.0 - color);
-        if (weathered.x > 0.5 * dampGround + 0.01) {
+    float gloss = 0.0;
+    if (weathered > 0.02) { // like wet paper: darker and richer, and pools on flat ground
+        color *= 1.0 - 0.60 * min(weathered * 1.4, 1.0) * (1.0 - color);
+        if (weathered > 0.5 * dampGround + 0.01) {
             float hills = texture(paint, (seenPos.xz + cameraPosition.xz) / 24.0).x, cut = 0.80 - 0.32 * dampGround;
-            gloss = weathered.x * (0.22 + 0.78 * smoothstep(cut - 0.012, cut + 0.012, hills));
+            gloss = weathered * (0.22 + 0.78 * smoothstep(cut - 0.012, cut + 0.012, hills));
         }
     }
-#endif
-#if defined FROST && defined CUTOUT
-    if (weathered.y > 0.02) { // it settles in patches that grow together
-        vec2 at = seenPos.xz + cameraPosition.xz;
-        float hills = texture(paint, at / 11.0).y * 0.7 + texture(paint, at / 2.7).z * 0.3, cut = 0.86 - 0.62 * weathered.y;
-        color = mix(color, min(vec3(1.10, 1.16, 1.24) * weathered.z, vec3(1.0)), smoothstep(cut - 0.02, cut + 0.02, hills) * 0.80);
-    }
-#endif
 #endif
     if (blockId >= ID_GLOW) {
         if (blockId == ID_GLOW) {

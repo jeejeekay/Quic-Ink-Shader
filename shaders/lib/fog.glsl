@@ -116,7 +116,16 @@ vec3 mist(vec3 color, vec3 pos) {
 vec3 mist(vec3 color, vec3 pos) { return color; }
 #endif
 
+// Under water the game's fog stands at 24 blocks when you fall in, and only opens slowly. The sea has a fog of its own
+// (dive() in final.glsl), which goes by DIVE_SIGHT, so there the game's stays out. Quicreate's chunk search knows that, too
+#ifdef WATER
+#define OWN_FOG (isEyeInWater == 1 && blindness + darknessFactor <= 0.0)
+#else
+#define OWN_FOG false
+#endif
+
 vec3 gameFog(vec3 color, float dist, vec3 pos) {
+    if (OWN_FOG) return color;
     float begin = fogBegin();
     color = mist(color, pos);
     if (dist <= begin) return color;
@@ -132,6 +141,7 @@ vec3 gameFog(vec3 color, float dist, vec3 pos) {
 }
 
 float gameFogFade(float dist) {
+    if (OWN_FOG) return 1.0;
     float begin = fogBegin();
     return dist <= begin ? 1.0 : dist >= fogEnd ? 0.0 : 1.0 - smoothstep(begin, fogEnd, dist);
 }

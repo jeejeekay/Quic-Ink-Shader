@@ -22,7 +22,7 @@ vec4 U_ft() { return (U_p * U_mv) * vec4(A_pos, 1.0); }'''
 SUB = {'gl_ModelViewMatrix': 'U_mv', 'gl_Vertex': 'vec4(A_pos, 1.0)', 'gl_Color': 'A_col', 'gl_Normal': 'A_n', 'gl_ProjectionMatrix': 'U_p', 'gl_MultiTexCoord0': 'vec4(A_uv, 0.0, 1.0)',
        'gl_MultiTexCoord1': 'vec4(A_lm, 0.0, 1.0)', 'gl_TextureMatrix[0]': 'mat4(1.0)', 'gl_TextureMatrix[1]': 'mat4(1.0/256.0,0,0,0, 0,1.0/256.0,0,0, 0,0,1,0, 0.03125,0.03125,0,1)', 'ftransform()': 'U_ft()'}
 CREATE = '''void clrwl_computeFragment(vec4 s, out vec4 c, out vec2 l, out float ao, out vec4 o) { c = s; l = vec2(0.5); ao = 1.0; o = vec4(0.0); }'''
-WEATHER = 'PAINTED_RAIN PAINTED_SNOW RAIN_RINGS WET_GROUND SNOW_LIGHT FROST LIGHTNING STORM_SKY RAINBOW'.split()
+WEATHER = 'PAINTED_RAIN PAINTED_SNOW RAIN_RINGS WET_GROUND SNOW_LIGHT LIGHTNING STORM_SKY RAINBOW'.split()
 FULL = ('final', 'composite', 'composite1')
 def patch(src, name, stage):
     if name in FULL and stage == 'vsh': src = src.replace('ftransform()', 'vec4(A_pos.xy * 2.0 - 1.0, 0.0, 1.0)').replace('gl_MultiTexCoord0', 'vec4(A_pos, 1.0)')
