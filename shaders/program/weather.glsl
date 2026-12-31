@@ -178,12 +178,12 @@ vec4 flakes(float px) {
     float n = square.x + square.y * 3.0;
     vec4 h = fract(seed.xyzw * vec4(7.13, 11.71, 5.37, 9.19) + n * vec4(0.618, 0.382, 0.271, 0.553)), k = fract(seed.wzyx * 13.7 + n * vec4(0.447, 0.171, 0.733, 0.319));
     if (k.w > 0.78) return vec4(0.0);
-    float time = frameTimeCounter, size = 0.030 + 0.058 * h.x * h.x;
+    float time = frameTimeCounter, size = 0.042 + 0.050 * h.x * h.x;
     vec2 q = spot - (square - 1.0) * 0.52;
     q -= (h.yz - 0.5) * 0.18 + 0.055 * vec2(sin(time * (0.9 + k.x) + k.y * 6.3), cos(time * (0.7 + k.z) + k.w * 6.3));
     if (max(abs(q.x), abs(q.y)) > size * 1.25) return vec4(0.0);
     // it spins slowly and tumbles: seen from the side it is narrow
-    float a = k.x * 6.3 + time * (k.y - 0.5) * 1.6, c = cos(a), s = sin(a), flip = 0.42 + 0.58 * abs(sin(time * (0.5 + 0.8 * k.z) + k.w * 6.3));
+    float a = k.x * 6.3 + time * (k.y - 0.5) * 1.6, c = cos(a), s = sin(a), flip = 0.55 + 0.45 * abs(sin(time * (0.5 + 0.8 * k.z) + k.w * 6.3));
     q = vec2(q.x * c - q.y * s, (q.x * s + q.y * c) / flip) / size;
     if (max(abs(q.x), abs(q.y)) >= 1.24) return vec4(0.0);
     float pick = floor(h.w * 15.99), col = mod(pick, 4.0), row = floor(pick * 0.25);
