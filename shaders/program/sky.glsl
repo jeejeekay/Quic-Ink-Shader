@@ -28,6 +28,8 @@ flat out float dip;
 flat out vec3 below;
 out vec3 onSky;
 out vec3 onClouds;
+out vec3 onStars; // turned along with them
+#include "/lib/night.glsl"
 flat out vec3 cloudLight;
 flat out vec3 cloudWarm;
 flat out vec3 cloudCool;
@@ -52,6 +54,10 @@ void main() {
         gl_Position = ftransform();
         ray = mat3(gbufferModelViewInverse) * (gl_ModelViewMatrix * gl_Vertex).xyz;
     }
+    onStars = vec3(ray.x * sun.x + ray.y * sun.y, ray.y * sun.x - ray.x * sun.y, ray.z);
+#ifdef PLANETS
+    planetsNow();
+#endif
     // turned per corner: a direction for the dome may have any length
     onSky = drifting(ray * vec3(1.0, 1.9, 1.0), 2.0 - frameTimeCounter * 0.0025);
 #ifdef CLOUDS
@@ -77,6 +83,7 @@ flat in float dip;
 flat in vec3 below;
 in vec3 onSky;
 in vec3 onClouds;
+in vec3 onStars;
 flat in vec3 cloudLight;
 flat in vec3 cloudWarm;
 flat in vec3 cloudCool;
@@ -84,6 +91,8 @@ flat in vec4 level;
 in vec3 ray;
 in vec4 tint;
 flat in float own;
+
+#include "/lib/night.glsl"
 
 /* RENDERTARGETS: 0 */
 layout(location = 0) out vec4 outColor;
@@ -140,6 +149,16 @@ vec3 rainbow(vec3 sky, vec3 dir, float cover) {
 void main() {
     if (renderStage == MC_RENDER_STAGE_SKY) {
         vec3 dir = lifted(normalize(ray), dip), color = paintedSky(dir);
+        if (dir.y > 0.0 && t.x < 1.0 && rainStrength < 1.0) {
+            vec3 bare = color;
+            float clear_ = (1.0 - rainStrength) * smoothstep(0.0, 0.16, dir.y);
+#ifdef MILKY_WAY
+            color = milkyWay(color, normalize(onStars), t.w * t.w * clear_);
+#endif
+#ifdef PLANETS
+            color = planetsOver(color, bare, normalize(ray), (1.0 - t.x) * clear_);
+#endif
+        }
 #ifdef CLOUDS
         float cover;
         color = cloudOver(color, onClouds, dir.y, cloudLight, cloudWarm, cloudCool, cover);
@@ -161,6 +180,9 @@ void main() {
         // splashes of white from the brush, each with a tint and a slow twinkle of its own
         vec3 color = own < 0.33 ? vec3(1.0, 0.86, 0.72) : own < 0.66 ? vec3(0.76, 0.90, 1.0) : vec3(0.95, 0.80, 1.0);
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
+#ifdef PLANETS
+        outColor *= notBehindPlanet(normalize(ray));
+#endif
 #ifdef CLOUDS
         vec3 map;
         float h;

@@ -22,6 +22,9 @@
 #define CURVE 16 // [0 16 24 32 40 48 64 96 128]
 #define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
+#define MILKY_WAY // A painted Milky Way at night
+#define PLANETS // Mercury, Venus, Mars and Glacio wander through the overworld's night from day to day
+#define PLANET_SIZE 100 // [50 75 100 125 150 200 250]
 
 // ---- Weather
 #define SNOW_LIGHT // A pale, cool sky and whiter mist when it snows
