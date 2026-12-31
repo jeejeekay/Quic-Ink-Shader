@@ -6,8 +6,9 @@ Red, at (height 1, (strength - 1) * 98 + height 2), heights of a side's two corn
 97 for a full block (water falls down beside it):
 0 water, 1 air, 2 to 127 air if the other two corners add up to at most (red - 2) 36ths, 128 and up: to at least (red - 128).
 Blue, at the same place: 1 if air when both other corners stand a full block high.
-The last block of rows is for sides that run toward such a drop (one corner of the side and one of the others at full height):
+The block of rows after those of the streams is for sides that run toward such a drop (one corner of the side and one of the others at full height):
 red at (height of the side's low corner, height of the other low corner): 1 if air.
+The last block of rows is for sources, strength 8, laid out like the streams.
 Green, at (height, (strength - 1) * 98): 1 if across this corner there is air, though both sides that meet there have water"""
 import collections, multiprocessing as mp, pathlib, random
 import numpy as np
@@ -101,7 +102,7 @@ def job(seed):
         amt, source, solid, drops, n = world(r)
         shut = lambda q: q in solid or q not in amt
         for p, a in amt.items():
-            if p in source or not (1 <= p[0] < n - 1 and 1 <= p[1] < n - 1): continue
+            if p in drops or not (1 <= p[0] < n - 1 and 1 <= p[1] < n - 1): continue
             c = {(i, j): corner(amt, solid, drops, p, i, j) * 36 for i in (-1, 1) for j in (-1, 1)}
             for d in D4:
                 q = (p[0] + d[0], p[1] + d[1])
@@ -113,9 +114,10 @@ def job(seed):
             for (i, j), v in c.items():
                 if not (shut((p[0] + i, p[1])) or shut((p[0], p[1] + j)) or (p[0] + i, p[1] + j) in solid): tips[a, third(v), (p[0] + i, p[1] + j) not in amt] += 1
     return sides, tips, steep
+row = lambda a: a - 1 if a < 8 else 8 # the seventh block of rows is the one for drops
 def main():
     with mp.Pool() as pool: parts = pool.map(job, range(100, 116))
-    sides, tips, steep = (sum((p[k] for p in parts), collections.Counter()) for k in (0, 1, 2)); N = 98; img = np.zeros((8 * N, N, 3), 'u1'); wrong = 0
+    sides, tips, steep = (sum((p[k] for p in parts), collections.Counter()) for k in (0, 1, 2)); N = 98; img = np.zeros((9 * N, N, 3), 'u1'); wrong = 0
     group = collections.defaultdict(dict)
     for (a, lo, hi, inner, air), k in sides.items(): group[a, lo, hi].setdefault(inner, [0, 0])[air] += k
     known = {}; known_full = {}
@@ -127,17 +129,17 @@ def main():
             best = min(best, (sum(v[0] if x <= t else v[1] for x, v in g.items()), 2 + t), (sum(v[0] if x >= t else v[1] for x, v in g.items()), 128 + t))
         wrong += best[0]; known[key] = best[1]
     tip = {}
-    for a in range(1, 8):
+    for a in range(1, 9):
         for h in range(N):
             if tips[a, h, True] + tips[a, h, False]: tip[a, h] = int(tips[a, h, True] > tips[a, h, False]); wrong_tip = min(tips[a, h, True], tips[a, h, False])
     # what never came up is like the nearest that did
-    for a in range(1, 8):
+    for a in range(1, 9):
         ks = np.array([k[1:] for k in known if k[0] == a]); vs = [known[a, x, y] for x, y in ks]; fs = np.array([known_full[a, x, y] for x, y in ks]); ts = np.array([k[1] for k in tip if k[0] == a])
         for x in range(N):
             for y in range(N):
-                lo, hi = min(x, y), max(x, y); i = int(np.argmin(np.abs(ks - (lo, hi)).sum(1))); img[(a - 1) * N + y, x, 0] = vs[i]
-                i = int(np.argmin(np.abs(ks - (lo, hi)).sum(1) + 9999 * (fs < 0))); img[(a - 1) * N + y, x, 2] = fs[i]
-            img[(a - 1) * N, x, 1] = tip[a, int(ts[np.argmin(np.abs(ts - x))])]
+                lo, hi = min(x, y), max(x, y); i = int(np.argmin(np.abs(ks - (lo, hi)).sum(1))); img[row(a) * N + y, x, 0] = vs[i]
+                i = int(np.argmin(np.abs(ks - (lo, hi)).sum(1) + 9999 * (fs < 0))); img[row(a) * N + y, x, 2] = fs[i]
+            img[row(a) * N, x, 1] = tip[a, int(ts[np.argmin(np.abs(ts - x))])]
     ks = np.array(sorted({k[:2] for k in steep})); vs = [int(steep[x, y, True] > steep[x, y, False]) for x, y in ks]; wrong_steep = sum(min(steep[x, y, True], steep[x, y, False]) for x, y in ks)
     for x in range(N):
         for y in range(N): img[7 * N + y, x, 0] = vs[int(np.argmin(np.abs(ks - (x, y)).sum(1)))]

@@ -41,10 +41,19 @@ void main() {
             return;
         }
     }
+    // The far walls of a body of water, seen from inside through its near ones or its surface, lie in it like panes of glass. The
+    // eye is on the inner side of such a wall when the middle of its block is; all four corners have the same answer
+    if (isWater(blockId) && abs(gl_Normal.y) < 0.02 && isEyeInWater == 0) {
+        vec3 to = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).xyz, inward = abs(gl_Normal) * at_midBlock.xyz;
+        if (dot(to, inward) < 0.0) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+        }
+    }
     sunk = crest = 0.0;
     level_ = 0.5 - at_midBlock.y / 64.0;
     // (not from gl_Color.a: that differs from corner to corner, and each of a side's two triangles took it from another one)
-    turned = abs(gl_Normal.y) < 0.5 ? (abs(gl_Normal.z) > 0.5 ? 0.84 : 0.68) : 1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)); // slopes to the south and east are lighter
+    turned = abs(gl_Normal.y) < 0.5 ? (abs(gl_Normal.z) > 0.5 ? 0.84 : 0.68) : clamp(1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)), 0.80, 1.16); // (not more, or a steep block looks like a dark pane) slopes to the south and east are lighter
     fall = gl_Normal.y > 0.5 ? gl_Normal.xz / gl_Normal.y : vec2(0.0);
     if (isWater(blockId) && abs(gl_Normal.y) < 0.5) {
         // the picture runs down a side as far as the side is high
