@@ -7,7 +7,7 @@
 #define DIVE_SIGHT 80 // [24 32 40 50 64 80 96 128]
 #define WATER_COVER 100 // [0 25 50 75 100 125 150 175 200]
 #define SURFACE_BELOW 60 // [0 10 20 30 40 50 60 70 80 90 100]
-#define WATER_EDGE // A pale, soft line where water meets blocks or ends in the air, and round the top of it in tanks
+#define WATER_EDGE // A pale, soft line where still water meets blocks and round the top of it in tanks, and a thin one round poured water
 #define WATER_WASH 50 // [0 25 50 75 100 125 150 200]
 #define WATER_SHINE 125 // [0 25 50 75 100 125 150]
 #define SUN_SHINE 150 // [0 25 50 75 100 125 150 175 200]

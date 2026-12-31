@@ -19,8 +19,8 @@ out vec2 place;
 flat out int blockId;
 flat out vec2 fall; // how steeply a stream slopes, and where to
 out float sunk; // on a side: how far below the water's edge, 0.65 at its foot
+out float open_; // 1 on a side with open air above it, 0 where more water stands on it
 flat out float turned; // how much light this side or slope gets
-out float crest; // 1 where a side has open air above it, 0 where more water stands on it
 out float level_; // on top: how high the water stands in its block
 out vec4 biome; // its colour, and how much of it shows
 uniform sampler2D gtexture;
@@ -50,7 +50,7 @@ void main() {
             return;
         }
     }
-    sunk = crest = 0.0;
+    sunk = open_ = 0.0;
     level_ = 0.5 - at_midBlock.y / 64.0;
     // (not from gl_Color.a: that differs from corner to corner, and each of a side's two triangles took it from another one)
     turned = abs(gl_Normal.y) < 0.5 ? (abs(gl_Normal.z) > 0.5 ? 0.84 : 0.68) : clamp(1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)), 0.80, 1.16); // (not more, or a steep block looks like a dark pane) slopes to the south and east are lighter
@@ -59,12 +59,10 @@ void main() {
         // the picture runs down a side as far as the side is high
         vec2 half_ = abs(texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
         bool foot = texcoord.y > mc_midTexCoord.y;
-        float high = foot ? half_.y / max(half_.x, 0.001) : level_;
-        // (a stream has open air above it even where it climbs to a drop beside it; only what falls and full sources may not)
-        crest = blockId > ID_WATER && blockId < ID_WATER + 8 ? 1.0 : 1.0 - step(0.96, high);
+        open_ = blockId > ID_WATER && blockId < ID_WATER + 8 ? 1.0 : 1.0 - step(0.96, foot ? half_.y / max(half_.x, 0.001) : level_);
         if (foot) {
             // a share of the side's height, not blocks: its other corner may stand higher, which this one can't know, and then
-            // the line along the top would jump from block to block
+            // the shade along the top would jump from block to block
             sunk = 0.65;
             at.y -= 0.004; // the game leaves a gap below it, a row of dark dots
         }
@@ -74,14 +72,10 @@ void main() {
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
 #ifdef WATER_EDGE
-    nook = nookIs = nookHigh = vec4(0.0);
-    runsTo = vec2(0.0);
-    if (gl_Normal.y > 0.5 && isWater(blockId)) {
+    nook = nookIs = vec4(0.0);
+    if (gl_Normal.y > 0.5 && blockId == ID_WATER) {
         float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
         shoreCorner(at_midBlock.xyz, y - floor(y + at_midBlock.y / 64.0), 1.0 - gl_Color.a);
-        // the game turns the picture on top of a stream so that it runs with the water
-        vec2 w = (texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0)), c = -sign(at_midBlock.xz);
-        runsTo = vec2(w.y * c.x - w.x * c.y, w.x * c.x + w.y * c.y);
     }
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
@@ -121,7 +115,7 @@ flat in int blockId;
 flat in vec2 fall;
 in float sunk;
 flat in float turned;
-in float crest;
+in float open_;
 in float level_;
 in vec4 biome;
 #include "/lib/shore.glsl"
@@ -170,7 +164,7 @@ void stream(inout vec3 thin, inout float cover, vec2 at, float time, float far, 
     }
     pale *= there; dark *= there;
     thin = mix(thin, thin * vec3(0.62, 0.74, 0.86), dark);
-    thin = mix(thin, mix(seaInk0, vec3(1.0), 0.5), pale * 0.7);
+    thin = mix(thin, mix(seaInk0, vec3(1.0), 0.75), pale * 0.75);
     cover = mix(cover, 0.92, max(pale, dark) * 0.6);
 }
 
@@ -245,7 +239,10 @@ vec4 inkWater() {
     float d = (creature ? 1000.0 : max(down, path * 0.30)) * (24.0 / float(VEIL_END));
     float t = d < 4.0 ? d * 0.04 : d < 14.0 ? 0.16 + (d - 4.0) * 0.029 : d < 30.0 ? 0.45 + (d - 14.0) * 0.0219 : min(0.8 + (d - 30.0) * 0.0067, 1.0);
     float edge;
-    t = mix(t, 0.34, sheet);
+    // what runs over the rest is paler than the sea, the thinner the paler, and a side is lit from its rim down: so it shows
+    // before other water, and through it
+    float body = runs * (1.0 - smoothstep(48.0, 96.0, far)), rim = upward < 0.5 ? (1.0 - sunk / 0.65) * open_ : 0.0;
+    t = mix(mix(t, 0.27, sheet), upward < 0.5 ? 0.34 : 0.14 + 0.14 * clamp(level_, 0.0, 1.0), body);
     t = washes(t + (big.hills.z - 0.5) * 0.30 * wet * max(sheet, smoothstep(0.5, 9.0, d)) - height * 0.03 * calm, 6.0, edge);
     // other pigments bleed in, wet in wet
     vec3 ink = ramp4(seaInk0, seaInk1, seaInk2, seaInk3, t);
@@ -267,7 +264,8 @@ vec4 inkWater() {
     if (sheet > 0.0 && !creature) {
         cover *= mix(1.0, upward < 0.5 ? 0.84 : 0.76, sheet);
         if (runs > 0.0 && far < 64.0) stream(thin, cover, at, time, far, runs);
-        thin *= turned;
+        thin = mix(thin * turned, mix(seaInk0, vec3(1.0), 0.25), 0.40 * body * rim * rim);
+        cover = mix(cover, upward < 0.5 ? 0.62 + 0.22 * rim * rim : 0.72, body);
     }
     float alpha = mix(cover, 1.0, veil);
     vec3 color = mix(thin * cover, ink, veil) / max(alpha, 0.001);
@@ -310,15 +308,6 @@ vec4 inkWater() {
 #ifdef WATER_EDGE
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
     float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;
-    // and along the top of every side with open air above it: so all water that stands up from the rest has an outline
-    if (upward < 0.5 && crest > 0.5 && far < 110.0) {
-        shore = min(sunk * 2.5, 0.5); // (a narrow one: the wide one is on top)
-        // none where a stream pours straight over the edge: there its rim is level
-        if (blockId > ID_WATER && blockId < ID_WATER + 7) {
-            float rim = level_ / max(1.0 - sunk / 0.65, 0.05), along = seenPos.x + seenPos.z;
-            if (length(vec2(dFdx(rim), dFdy(rim))) < 0.02 * length(vec2(dFdx(along), dFdy(along)))) shore = 0.5;
-        }
-    }
     if (shore < 0.5) {
         float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
         float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;

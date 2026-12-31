@@ -132,6 +132,36 @@ vec3 ink(vec3 color) {
 }
 #endif
 
+#ifdef WATER_EDGE
+#if INK_EDGES == 0
+uniform float viewWidth;
+uniform float viewHeight;
+#endif
+// A thin, pale line where water stands before something else: a stream before the sea, a spring before the sky. It comes from the
+// depth picture, so it is closed and lies where the edge is. (Glass and ice have it, too: here they can't be told from water)
+vec3 waterline(vec3 color) {
+    float d = texture(depthtex0, uv).r;
+    if (d >= texture(depthtex1, uv).r) return color;
+    float scale = gbufferProjection[3][2], shift = gbufferProjection[2][2], w = (d * 2.0 - 1.0 + shift) / scale; // one over the distance
+    if (w > 1.1 || w < 0.02) return color;
+    float r = ceil((1.0 + 5.0 * min(w * 3.2, 1.0)) * viewHeight / 1440.0);
+    vec2 px = r / vec2(viewWidth, viewHeight);
+    if (min(min(uv.x, 1.0 - uv.x) / px.x, min(uv.y, 1.0 - uv.y) / px.y) < 1.0) return color;
+    vec4 n = vec4(texture(depthtex0, uv + vec2(0.0, px.y)).r, texture(depthtex0, uv - vec2(0.0, px.y)).r, texture(depthtex0, uv + vec2(px.x, 0.0)).r, texture(depthtex0, uv - vec2(px.x, 0.0)).r);
+    n = (w - (n * 2.0 - 1.0 + shift) / scale) / (w * r * 2.0 / (gbufferProjection[1][1] * viewHeight)); // how much further, in widths of a pixel
+    float line = smoothstep(2.0, 5.0, max(n.x + n.y, n.z + n.w));
+    // particles always face you squarely, water hardly ever does
+    vec4 flat_ = abs(n);
+    if (line <= 0.0 || max(min(flat_.x, flat_.y), min(flat_.z, flat_.w)) < 0.02) return color;
+    // between two faces of the game's water there are holes a pixel wide: a real edge is still there a bit further on
+    float most = max(max(n.x, n.y), max(n.z, n.w));
+    vec2 on = n.x == most ? vec2(0.0, 1.0) : n.y == most ? vec2(0.0, -1.0) : n.z == most ? vec2(1.0, 0.0) : vec2(-1.0, 0.0);
+    float past = texture(depthtex0, uv + on * (px + 2.0 / vec2(viewWidth, viewHeight))).r;
+    if ((w - (past * 2.0 - 1.0 + shift) / scale) / (w * r * 2.0 / (gbufferProjection[1][1] * viewHeight)) < most * 0.5) return color;
+    return mix(color, vec3(1.0), 0.55 * line * smoothstep(0.02, 0.06, w) * (0.60 + 0.40 * sqrt(max(color.r, max(color.g, color.b)))));
+}
+#endif
+
 #if TEST_VIEW > 0
 #ifndef NOTES
 uniform sampler2D colortex4;
@@ -150,6 +180,9 @@ void main() {
     color = ink(color);
 #endif
 #ifdef WATER
+#ifdef WATER_EDGE
+    if (isEyeInWater == 0) color = waterline(color);
+#endif
     color = isEyeInWater == 1 ? dive(color) : skim(color);
 #endif
 #ifdef GLOW
