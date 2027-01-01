@@ -1,6 +1,7 @@
-// Which blocks are water: a small map that every block of water writes itself into while it is drawn, and that stays from frame
+// Which blocks are water: a small map that every block of water beside land writes itself into while it is drawn, and that stays from frame
 // to frame. So a pixel can ask what stands beside its block, whatever hides that from view: ice, a hand, a hill, the rim of the
-// screen. Only the corners write, a few numbers each; nothing is drawn for it.
+// screen. Only corners that touch land write: with the whole sea writing it was a burden in the game (Jake, 2027-01-01).
+// Water that the map doesn't know lies out in the open, and nobody asks for that.
 // 256 x 32 x 256 blocks that repeat over the world, and one more layer for the sections of 16 blocks that were drawn.
 // Each number: 16 bits for the frame, 15 for which repeat it is, and 1 that says something was written at all.
 #ifdef IRIS_FEATURE_CUSTOM_IMAGES

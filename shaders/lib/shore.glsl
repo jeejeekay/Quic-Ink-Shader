@@ -12,7 +12,6 @@
 #ifdef VSH
 out vec4 nook; // which corner this is (-x-z, +x-z, -x+z, +x+z), so that a pixel knows how near each one is ...
 out vec4 nookIs; // ... and how much land it touches, + 2
-flat out ivec3 cell;
 // height: of the corner in its block. dark: how much darker the corner is
 float landAt(float height, float dark) {
     float gap = 1.0 - height;
@@ -28,16 +27,18 @@ float landAt(float height, float dark) {
     }
     return best;
 }
-void shoreCorner(vec3 toMiddle, float height, float dark) {
+// true if this corner touches land, or can't tell
+bool shoreCorner(vec3 toMiddle, float height, float dark) {
     vec2 s = step(toMiddle.xz, vec2(0.0)); // 1: on the side of +x, +z
     nook = vec4((1.0 - s.x) * (1.0 - s.y), s.x * (1.0 - s.y), (1.0 - s.x) * s.y, s.x * s.y);
-    nookIs = nook * (landAt(height, dark) + 2.0);
+    float land = landAt(height, dark);
+    nookIs = nook * (land + 2.0);
+    return land != 0.0;
 }
 #endif
 #ifdef FSH
 in vec4 nook;
 in vec4 nookIs;
-flat in ivec3 cell; // this block in the world
 // Two sides (1 land, 0 water, 0.5 not known yet) that meet at a corner that touches this much land
 void settle(float land, inout float a, inout float b) {
     if (land > 2.5) a = b = 1.0;

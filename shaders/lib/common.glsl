@@ -27,6 +27,12 @@ const bool colortex8Clear = false;
 #define KIND_THIN 0.6 // blocks with holes: leaves, plants, bars. No ink on them
 #define KIND_CREATE 1.0
 #define KIND_WATER 1.0
+// The block that the surface of the overworld's sea lies in (Quicreate: water from the bottom up to here). Foam and the sea's deep
+// colour are only at this height; still water above it has the pale look of a stream. The planets have no sea, only
+// ponds at any height: there every still water is treated alike
+#ifdef WORLD_OVERWORLD
+#define SEA_Y 62
+#endif
 #define KIND_GLASS 2.0
 
 // ids in block.properties

@@ -17,6 +17,7 @@ out vec3 seenPos;
 flat out float upward;
 out vec2 place;
 flat out int blockId;
+flat out ivec3 cell; // this block in the world
 flat out vec2 fall; // how steeply a stream slopes, and where to
 out float open_; // 1 on a side with open air above it, 0 where more water stands on it
 out vec4 brink; // on a side, for the height of its edge right above each spot (see stream()): that height where a corner knows it,
@@ -33,16 +34,13 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     blockId = int(mc_Entity.x + 0.5);
     vec4 at = gl_Vertex;
-#ifdef WATER_EDGE
     vec3 middle = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).xyz + at_midBlock.xyz / 64.0;
     cell = ivec3(floor(middle + cameraPosition));
-    if (isWater(blockId)) writeWater(middle); // (before anything is dropped)
-#endif
     // Every sea has two faces nobody sees: the back of its surface and, at the bottom of the world, its underside.
     // The graphics card throws them away, but only after their corners are worked out: so that ends here. All four corners
     // must come to the same answer, or half a surface is left with nonsense for colours: so it goes by the block, not the corner
     if (blockId == ID_WATER && abs(gl_Normal.y) > 0.98) {
-        float y = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y + cameraPosition.y, above = floor(y + at_midBlock.y / 64.0) - cameraPosition.y; // the bottom of its block over your eye
+        float y = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y + cameraPosition.y, above = float(cell.y) - cameraPosition.y; // the bottom of its block over your eye
         if (gl_Normal.y > 0.0 ? above > 0.3 : above < -1.3) {
             gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
             return;
@@ -103,9 +101,18 @@ void main() {
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
 #ifdef WATER_EDGE
     nook = nookIs = vec4(0.0);
-    if (gl_Normal.y > 0.5 && blockId == ID_WATER) {
-        float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
-        shoreCorner(at_midBlock.xyz, y - floor(y + at_midBlock.y / 64.0), 1.0 - gl_Color.a);
+#ifdef SEA_Y
+    if (isWater(blockId) && cell.y == SEA_Y) {
+#else
+    if (isWater(blockId)) {
+#endif
+        bool still = gl_Normal.y > 0.5 && blockId == ID_WATER, near_ = true;
+        if (still) {
+            float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
+            near_ = shoreCorner(at_midBlock.xyz, y - floor(y + at_midBlock.y / 64.0), 1.0 - gl_Color.a);
+        }
+        // Only what touches land is ever asked for: the open sea writes nothing
+        if (near_ && gl_Normal.y > -0.5) writeWater(middle);
     }
 #endif
     seenPos = (gbufferModelViewInverse * view).xyz; // whole matrix: the bobbing of a walk is a shift, too
@@ -142,6 +149,7 @@ flat in float upward;
 #define viewDist (1.0 / gl_FragCoord.w)
 in vec2 place;
 flat in int blockId;
+flat in ivec3 cell;
 flat in vec2 fall;
 flat in float turned;
 in float open_;
@@ -280,7 +288,12 @@ vec4 inkWater() {
     // Water that runs, and every side, is a sheet: a second wash over whatever is behind it, be it land, the sea or
     // the void. Taken for deep it would be painted like the sea behind it, and be gone. (The sea itself is tilted, too,
     // where more runs in, but there it stands higher than any stream.) Shallow water looks the same, so they fit together
-    float runs = upward < 0.5 || blockId > ID_WATER ? 1.0 : step(0.004, dot(fall, fall) * 250.0) * (1.0 - smoothstep(0.84, 0.875, level_));
+#ifdef SEA_Y
+    bool aloft = cell.y > SEA_Y; // poured out above the sea: as pale as a stream, or it would be lost before it
+#else
+    const bool aloft = false;
+#endif
+    float runs = upward < 0.5 || blockId > ID_WATER || aloft ? 1.0 : step(0.004, dot(fall, fall) * 250.0) * (1.0 - smoothstep(0.84, 0.875, level_));
     path = mix(path, min(path, 3.0), runs);
     down = mix(down, min(down, 1.5), runs);
     float sheet = max(runs, 1.0 - smoothstep(1.2, 4.0, down));
@@ -357,7 +370,11 @@ vec4 inkWater() {
 #endif
 #ifdef WATER_EDGE
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
+#ifdef SEA_Y
+    float shore = upward > 0.5 && far < 110.0 && cell.y == SEA_Y ? shoreAt() : 1.0;
+#else
     float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;
+#endif
     if (shore < 0.5) {
         float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
         float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;
