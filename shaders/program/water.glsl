@@ -21,6 +21,7 @@ flat out vec2 fall; // how steeply a stream slopes, and where to
 out float open_; // 1 on a side with open air above it, 0 where more water stands on it
 out vec4 brink; // on a side, for the height of its edge right above each spot (see stream()): that height where a corner knows it,
 // else the mean; how much the edge climbs from the mean to its ends; which end, for a foot; and the share of the edge, 0 at the foot
+out float meet; // 1 where still and flowing water meet: each goes over into the other toward there
 flat out float turned; // how much light this side or slope gets
 out float level_; // on top: how high the water stands in its block
 out vec4 biome; // its colour, and how much of it shows
@@ -53,6 +54,7 @@ void main() {
     }
     open_ = 0.0;
     brink = vec4(0.0);
+    meet = 0.0;
     level_ = 0.5 - at_midBlock.y / 64.0;
     // (not from gl_Color.a: that differs from corner to corner, and each of a side's two triangles took it from another one)
     turned = abs(gl_Normal.y) < 0.5 ? (abs(gl_Normal.z) > 0.5 ? 0.84 : 0.68) : clamp(1.0 + dot(gl_Normal.xz, vec2(0.45, 0.70)), 0.80, 1.16); // (not more, or a steep block looks like a dark pane) slopes to the south and east are lighter
@@ -83,6 +85,12 @@ void main() {
         out_ += vec3(abs(gl_Normal.z) * end, foot ? 0.0 : 0.4, abs(gl_Normal.x) * end) * 0.0007;
         at.xyz += out_ * (1.0 - smoothstep(4.0, 10.0, length((gl_ModelViewMatrix * at).xyz)));
         if (foot) at.y -= 0.004; // and it leaves a gap below it, a row of dark dots
+    }
+    // The height of a corner comes from all the water round it, a source counting ten times as much as a stream. So where both
+    // meet it is lower than still water (8/9) and higher than any stream alone (7/9), or what a spring by itself has beside its stream
+    if (isWater(blockId) && blockId < ID_WATER + 8 && (gl_Normal.y > 0.5 || brink.w > 0.5)) {
+        float y = (gbufferModelViewInverse * (gl_ModelViewMatrix * gl_Vertex)).y + cameraPosition.y, high = y - floor(y - level_ + 0.5) + 0.00125;
+        meet = blockId == ID_WATER ? 1.0 - step(0.8873, high) * step(high, 0.9) : max(step(0.785, high) * step(high, 0.95), step(abs(high - 0.7436), 0.001));
     }
     vec4 view = gl_ModelViewMatrix * at;
     gl_Position = gl_ProjectionMatrix * view;
@@ -133,6 +141,7 @@ flat in vec2 fall;
 flat in float turned;
 in float open_;
 in vec4 brink;
+in float meet;
 in float level_;
 in vec4 biome;
 #include "/lib/shore.glsl"
@@ -182,6 +191,8 @@ void stream(inout vec3 thin, inout float cover, vec2 at, float time, float far, 
         vec2 c = combed(-y * 0.8, (world.x + world.y) * 1.2, time * 2.4, blur) * (1.0 - smoothstep(0.0, 0.6, share));
         pale = c.x * 0.45; dark = c.y * 0.35;
     }
+    // they begin softly where the stream leaves still water
+    ripple *= 1.0 - smoothstep(0.55, 1.0, upward < 0.5 ? meet / max(brink.w, 0.02) : meet);
     if (ripple > 0.0) {
         // (on a side: bent more and more the further down, or they would be drawn out into straight stripes)
         vec4 bend = texture(paint, world / 10.0 + drop * vec2(0.17, 0.11));
@@ -275,7 +286,7 @@ vec4 inkWater() {
     float edge;
     // what runs over the rest is paler than the sea, the thinner the paler: so it shows before other water, and through it. A side starts in the
     // colour of the top and gets its own shade toward its foot
-    float body = runs * (1.0 - smoothstep(48.0, 96.0, far)), rim = upward < 0.5 ? smoothstep(0.0, 1.0, brink.w * open_) : 0.0;
+    float body = runs * (1.0 - smoothstep(48.0, 96.0, far)) * (blockId > ID_WATER ? 1.0 - smoothstep(0.0, 1.0, meet) : 1.0), rim = upward < 0.5 ? smoothstep(0.0, 1.0, brink.w * open_) : 0.0;
     t = mix(mix(t, 0.27, sheet), 0.14 + 0.14 * clamp(upward < 0.5 ? brink.x : level_, 0.0, 1.0), body);
     t = washes(t + (big.hills.z - 0.5) * 0.30 * wet * max(sheet, smoothstep(0.5, 9.0, d)) - height * 0.03 * calm, 6.0, edge);
     // other pigments bleed in, wet in wet
@@ -346,9 +357,13 @@ vec4 inkWater() {
         float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
         float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;
         float there = 1.0 - smoothstep(60.0, 110.0, far);
+        // toward flowing water it gets narrower and ends in a point
+        float taper = 1.0 - meet;
+        taper = sqrt(taper) * (0.4 + 0.6 * taper);
+        wide *= taper; there *= smoothstep(0.0, 0.2, taper);
         float pale = 1.0 - smoothstep(wide * 0.55 - soft, wide * 0.55 + soft, shore);
         // paint that dries leaves its colour in a line at its edge, and fades outward from there
-        float pool = (1.0 - pale) * (1.0 - smoothstep(wide * 0.55, wide + 0.06, shore));
+        float pool = (1.0 - pale) * (1.0 - smoothstep(wide * 0.55, wide + 0.06 * taper + 0.001, shore));
         vec3 foam = mix(seaInk0, vec3(1.0), 0.72) * lit * (0.75 + 0.35 * light);
         color = mix(color, local(seaInk2) * lit, pool * 0.55 * there);
         color = mix(color, foam, pale * 0.80 * there);
