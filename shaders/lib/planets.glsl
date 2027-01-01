@@ -141,3 +141,32 @@ vec3 planet(int who, vec3 n, float day, float pixel) {
     c = mix(c, mix(air.rgb, vec3(1.0), 0.2), limb * 0.55 * air.a * (0.10 + 0.90 * light));
     return glaze(c, 1.0 + smoothstep(0.94, 1.0, r2) * 0.5 * (1.0 - air.a));
 }
+
+// One of them small in our own night
+vec3 farPlanet(vec3 sky, int who, vec2 p, float px, float much) {
+    float r = length(p);
+    vec4 air = airOf(who), h = texture(paint, p * 0.20 + float(who) * 0.31), run = texture(paint, p * 0.13 + float(who) * 0.31) - 0.5;
+    vec3 pale = who == MARS ? HEX(0xe8a27c) : who == VENUS ? HEX(0xf2dca0) : HEX(0xc9b0ac), deep = who == MARS ? HEX(0xb8604c) : who == VENUS ? HEX(0xd6a868) : HEX(0x8c7280);
+    float in_ = smoothstep(px, -px, r - 1.0 + px), w = px * 0.6 + 0.01;
+#if PLANET_LOOK == 0
+    float rough = r + run.x * 0.30, glow = (smoothstep(2.9, 1.0, rough) * 0.16 + smoothstep(px + 0.02, -px, rough - 1.75) * 0.10 + smoothstep(px + 0.02, -px, rough - 1.30) * 0.14) * 0.8;
+    sky = mix(sky, mix(air.rgb, vec3(1.0), 0.15), glow * much);
+    return r < 1.0 + px ? mix(sky, planet(who, vec3(p, sqrt(max(1.0 - r * r, 0.0))), 1.0, px), in_ * much) : sky;
+#elif PLANET_LOOK == 1 // one wash with a few large soft-toned strokes
+    vec3 c = mix(pale, deep, smoothstep(-w, w, h.x - 0.53) * 0.55);
+    c = glaze(c, 1.0 + 0.35 * smoothstep(0.80, 1.0, r));
+    return mix(sky, c, in_ * 0.92 * much);
+#elif PLANET_LOOK == 2 // the same, thin: the night shows through
+    vec3 c = mix(pale, deep, smoothstep(-w, w, h.x - 0.53) * 0.6);
+    c = mix(c, sky, 0.42 + 0.12 * (h.y - 0.5));
+    return mix(sky, c, in_ * much);
+#elif PLANET_LOOK == 3 // a plain disc with one ring of bled paint
+    float rough = r + run.x * 0.22;
+    sky = mix(sky, pale, smoothstep(px + 0.02, -px, rough - 1.45) * 0.16 * much);
+    return mix(sky, glaze(pale, 1.0 + 0.25 * smoothstep(0.85, 1.0, r)), in_ * 0.95 * much);
+#else // bands or spots in three flat tones, a torn edge as of a brush
+    float rough = r + run.x * 0.16, v = who == VENUS ? 0.5 + 0.5 * sin(p.y * 4.2 + run.y * 3.0) : h.x * 1.5 - 0.28;
+    vec3 c = mix(mix(pale, deep, 0.15), deep, (smoothstep(-w, w, v - 0.42) + smoothstep(-w, w, v - 0.66)) * 0.36);
+    return mix(sky, c, smoothstep(px, -px, rough - 0.96) * 0.90 * much);
+#endif
+}

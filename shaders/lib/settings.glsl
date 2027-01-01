@@ -22,7 +22,8 @@
 #define CURVE 16 // [0 16 24 32 40 48 64 96 128]
 #define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
-#define PLANETS // Mercury, Venus and Mars wander through the overworld's night from day to day
+#define PLANETS // now and then Mercury, Venus or Mars stands in the overworld's night
+#define PLANET_LOOK 0 // [0 1 2 3 4] to try out, until Jake has picked one
 #define PLANET_SIZE 100 // [50 75 100 125 150 200 250]
 
 // ---- Weather
