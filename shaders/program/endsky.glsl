@@ -19,7 +19,7 @@ layout(location = 0) out vec4 outColor;
 
 void main() {
 #ifdef SKY
-    outColor = vec4(deeps(normalize(ray)).rgb + grain(gl_FragCoord.xy), 1.0);
+    outColor = vec4(deepSky(normalize(ray)) + grain(gl_FragCoord.xy), 1.0);
 #else
     discard; // (the game draws its own then, tools/build.py switches this program off)
 #endif

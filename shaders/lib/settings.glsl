@@ -16,8 +16,6 @@
 
 // ---- Sky
 #define SKY // Painted skies: the overworld, the Moon, the orbits
-#define NETHER_LOOK 1 // [1 2 3] to try out, until Jake has picked
-#define END_LOOK 1 // [1 2 3] to try out, until Jake has picked
 #define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
 #define CLOUDS // Coloured brush strokes for clouds. Need the painted sky
 #define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]

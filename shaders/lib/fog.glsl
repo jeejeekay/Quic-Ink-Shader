@@ -69,7 +69,14 @@ vec3 fogTone(vec3 pos) { return murk(normalize(pos)).rgb; }
 #include "/lib/paint.glsl"
 #endif
 #include "/lib/deeps.glsl"
-vec3 fogTone(vec3 pos) { return deeps(normalize(pos)).rgb; }
+vec3 fogTone(vec3 pos) {
+    float bank;
+#ifdef WORLD_NETHER
+    return deeps(normalize(pos), 0.0, bank);
+#else
+    return deepMist(normalize(pos), bank);
+#endif
+}
 #else
 vec3 fogTone(vec3 pos) { return fogColor; }
 #endif
@@ -79,7 +86,7 @@ float fogBegin() {
 #ifdef CURVED
     return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, STEADY - GROUND));
 #elif defined WORLD_END && defined PAINTED_DEEPS
-    return min(fogStart, fogEnd * 0.55); // the islands grow out of the paint
+    return fogEnd * 0.42; // the islands grow out of the mist, also while the dragon lives (the game's own begins at your feet then)
 #else
     return fogStart;
 #endif
@@ -146,7 +153,12 @@ vec3 gameFog(vec3 color, float dist, vec3 pos) {
 #ifdef WORLD_VENUS
     vec4 fog = murk(normalize(pos));
 #else
-    vec4 fog = deeps(normalize(pos));
+    vec4 fog;
+#ifdef WORLD_NETHER
+    fog.rgb = deeps(normalize(pos), smoothstep(0.80, 1.0, much), fog.a); // the glowing rims only where nothing is left to see
+#else
+    fog.rgb = deepMist(normalize(pos), fog.a);
+#endif
     fog.a = mix(0.5, fog.a, smoothstep(0.25, 0.65, much)); // (no blotches on the ground at your feet)
 #endif
     float edge, veils = washesSoft(much + (fog.a - 0.5) * much * (1.0 - much) * 1.6, 5.0, 0.10, edge);

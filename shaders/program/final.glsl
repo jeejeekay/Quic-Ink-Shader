@@ -156,7 +156,8 @@ void main() {
     // place; whatever see-through things lie over it stay
     if (texture(depthtex1, uv).r >= 1.0) {
         vec4 p = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-        color = max(color + deeps(normalize(mat3(gbufferModelViewInverse) * (p.xyz / p.w))).rgb - fogColor, 0.0);
+        float bank;
+        color = max(color + deeps(normalize(mat3(gbufferModelViewInverse) * (p.xyz / p.w)), 1.0, bank) - fogColor, 0.0);
     }
 #endif
 #if INK_EDGES > 0
