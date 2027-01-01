@@ -19,8 +19,8 @@ out vec2 place;
 flat out int blockId;
 flat out vec2 fall; // how steeply a stream slopes, and where to
 out float open_; // 1 on a side with open air above it, 0 where more water stands on it
-out vec4 brink; // on a side: how high its upper edge stands in the block, on average; how much it climbs from there to its
-// ends; from -1 to 1 along it; and its share, 1 at the edge, 0 at the foot (see over())
+out vec4 brink; // on a side, for the height of its edge right above each spot (see stream()): that height where a corner knows it,
+// else the mean; how much the edge climbs from the mean to its ends; which end, for a foot; and the share of the edge, 0 at the foot
 flat out float turned; // how much light this side or slope gets
 out float level_; // on top: how high the water stands in its block
 out vec4 biome; // its colour, and how much of it shows
@@ -72,13 +72,15 @@ void main() {
         // An upper one also knows by how much the edge climbs along the side; a lower one leaves that at 0, and over() makes up for it
         float mean = foot ? 2.0 * half_v : 2.0 * (own - half_v), end = abs(gl_Normal.x) > 0.5 ? -sign(at_midBlock.z) : -sign(at_midBlock.x);
         open_ = blockId > ID_WATER && blockId < ID_WATER + 8 ? 1.0 : 1.0 - step(0.96, mean);
-        brink = vec4(mean, foot ? 0.0 : (own - mean) * end, end, foot ? 0.0 : 1.0);
+        // (the mean is off by up to a hundredth of a block, as the mesh rounds the picture: a whole line of the ripples. So the
+        // edge itself must come from the upper corners alone: there it is exact)
+        brink = foot ? vec4(mean, 0.0, end, 0.0) : vec4(own, (own - mean) * end, 0.0, 1.0);
         // The game sets a side back by 0.001, and its mesh rounds that down to 2048ths: where two blocks of water meet in a corner
         // the ground showed through a crack. Closed, but never quite up to the next block, or it would flicker with glass that
         // stands there; so only close by, where the depth is fine enough
         vec3 out_ = max(gl_Normal, 0.0) * 0.0014 + min(gl_Normal, 0.0) * 0.0009;
         // (and a hair wider and higher than it is, so that no bright dots show along its edges)
-        out_ += vec3(abs(gl_Normal.z) * end, foot ? 0.0 : 3.0, abs(gl_Normal.x) * end) * 0.0007;
+        out_ += vec3(abs(gl_Normal.z) * end, foot ? 0.0 : 0.4, abs(gl_Normal.x) * end) * 0.0007;
         at.xyz += out_ * (1.0 - smoothstep(4.0, 10.0, length((gl_ModelViewMatrix * at).xyz)));
         if (foot) at.y -= 0.004; // and it leaves a gap below it, a row of dark dots
     }
