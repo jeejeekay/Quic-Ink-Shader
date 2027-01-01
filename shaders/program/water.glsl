@@ -60,7 +60,9 @@ void main() {
     if (isWater(blockId) && abs(gl_Normal.y) < 0.5) {
         // the picture runs down a side as far as the side is high
         vec2 half_ = abs(texcoord - mc_midTexCoord.xy) * vec2(textureSize(gtexture, 0));
-        bool foot = texcoord.y > mc_midTexCoord.y;
+        // (by its height, not by the picture: where the edge drops steeply its low end lies below the middle of the picture, too. The
+        // lowest water there is stands 0.037 high)
+        bool foot = level_ < 0.03;
         float half_v = 0.5 * half_.y / max(half_.x, 0.001), own = level_;
         if (!foot) { // (exactly, at_midBlock is too coarse)
             float y = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).y + cameraPosition.y;
