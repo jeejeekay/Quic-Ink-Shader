@@ -5,6 +5,7 @@ dimension.properties are generated here."""
 import pathlib, re, shutil, sys, zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 S = ROOT / 'shaders'
+VERSION = '1.0.0'
 ORBITS = 'earth moon mars venus mercury glacio'.split()
 WORLDS = {
     'overworld': ['minecraft:overworld'], 'other': ['*'], 'nether': ['minecraft:the_nether'], 'end': ['minecraft:the_end'],
@@ -102,4 +103,4 @@ def pack(out):
             if f.is_file(): z.write(f, f.relative_to(ROOT).as_posix())
         if (ROOT / 'LICENSE').exists(): z.write(ROOT / 'LICENSE', 'LICENSE')
 if __name__ == '__main__':
-    generate(); out = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / 'pack.zip'); pack(out); print('wrote', out)
+    generate(); out = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / f'Quicolor-Paint-{VERSION}.zip'); pack(out); print('wrote', out)

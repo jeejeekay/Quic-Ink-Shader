@@ -47,4 +47,4 @@
 //#define LIVING_LIQUIDS // Oil, fuels, acid and the like as moving paint
 
 // ---- For checking the pack
-#define TEST_VIEW 0 // [0 1 2]
+#define TEST_VIEW 0 // [0 1 2] not on the settings screen: for building the pack, change it here
