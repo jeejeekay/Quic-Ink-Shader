@@ -2,13 +2,13 @@
 // to frame. So a pixel can ask what stands beside its block, whatever hides that from view: ice, a hand, a hill, the rim of the
 // screen. Only corners that touch land write: with the whole sea writing it was a burden in the game (Jake, 2027-01-01).
 // Water that the map doesn't know lies out in the open, and nobody asks for that.
-// 256 x 32 x 256 blocks that repeat over the world, and one more layer for the sections of 16 blocks that were drawn.
-// Each number: 16 bits for the frame, 15 for which repeat it is, and 1 that says something was written at all.
+// 256 x 256 blocks of the sea's surface that repeat over the world, and a second layer for the sections of 16 blocks that were drawn.
+// Each number: 16 bits for the frame, 10 for which repeat it is, and 1 that says something was written at all.
 #ifdef IRIS_FEATURE_CUSTOM_IMAGES
 uniform int frameCounter;
-uint stampOf(ivec3 b) { return 1u << 31 | uint(b.x >> 8 & 31) << 26 | uint(b.z >> 8 & 31) << 21 | uint(b.y >> 5 & 31) << 16; }
-ivec3 blockPlace(ivec3 b) { return ivec3(b.x & 255, b.y & 31, b.z & 255); }
-ivec3 sectionPlace(ivec3 b) { return ivec3(b.x >> 4 & 15 | (b.y >> 4 & 15) << 4, 32, b.z >> 4 & 15); }
+uint stampOf(ivec3 b) { return 1u << 31 | uint(b.x >> 8 & 31) << 26 | uint(b.z >> 8 & 31) << 21; }
+ivec3 blockPlace(ivec3 b) { return ivec3(b.x & 255, 0, b.z & 255); }
+ivec3 sectionPlace(ivec3 b) { return ivec3(b.x >> 4 & 15, 1, b.z >> 4 & 15); }
 #ifdef VSH
 layout(r32ui) writeonly uniform uimage3D waterMap;
 // middle: of the block, seen from the eye

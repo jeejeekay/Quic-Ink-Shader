@@ -99,13 +99,9 @@ void main() {
     gl_Position = gl_ProjectionMatrix * view;
     lmcoord = (gl_TextureMatrix[1] * gl_MultiTexCoord1).xy;
     tint = vec4(gl_Color.rgb * gl_Color.a, 1.0); // alpha: the shade in the corners (separateAo)
-#ifdef WATER_EDGE
+#ifdef SEA_FOAM
     nook = nookIs = vec4(0.0);
-#ifdef SEA_Y
     if (isWater(blockId) && cell.y == SEA_Y) {
-#else
-    if (isWater(blockId)) {
-#endif
         bool still = gl_Normal.y > 0.5 && blockId == ID_WATER, near_ = true;
         if (still) {
             float y = (gbufferModelViewInverse * view).y + cameraPosition.y;
@@ -368,13 +364,9 @@ vec4 inkWater() {
         alpha = max(alpha, max(max(glass, g), crest));
     }
 #endif
-#ifdef WATER_EDGE
+#ifdef SEA_FOAM
     // where it meets the land: thin, pale paint that laps to and fro and runs out softly into the water
-#ifdef SEA_Y
     float shore = upward > 0.5 && far < 110.0 && cell.y == SEA_Y ? shoreAt() : 1.0;
-#else
-    float shore = upward > 0.5 && far < 110.0 ? shoreAt() : 1.0;
-#endif
     if (shore < 0.5) {
         float lap = 0.5 + 0.5 * sin(time * 0.9 + big.hills.w * 14.0), ragged = texture(paint, at / 9.0).x;
         float wide = 0.17 + 0.08 * lap + 0.18 * ragged, soft = 0.02 + pixel * 0.5;

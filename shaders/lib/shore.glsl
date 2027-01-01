@@ -7,7 +7,7 @@
 // Don't look for land in the depth picture: it has no ice, and everything in front hides it
 // Only full blocks of water have a line, and only toward land (Jake). Streams have none: what they end in can't be told from
 // their corners without guessing, and every wrong guess shows
-#ifdef WATER_EDGE
+#ifdef SEA_FOAM
 #include "/lib/watermap.glsl"
 #ifdef VSH
 out vec4 nook; // which corner this is (-x-z, +x-z, -x+z, +x+z), so that a pixel knows how near each one is ...

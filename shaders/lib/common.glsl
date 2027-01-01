@@ -28,10 +28,13 @@ const bool colortex8Clear = false;
 #define KIND_CREATE 1.0
 #define KIND_WATER 1.0
 // The block that the surface of the overworld's sea lies in (Quicreate: water from the bottom up to here). Foam and the sea's deep
-// colour are only at this height; still water above it has the pale look of a stream. The planets have no sea, only
-// ponds at any height: there every still water is treated alike
+// colour are only at this height; still water above it has the pale look of a stream. No other world has foam (Jake: "the foam
+// is for oceans"): the planets have only ponds
 #ifdef WORLD_OVERWORLD
 #define SEA_Y 62
+#ifdef WATER_EDGE
+#define SEA_FOAM
+#endif
 #endif
 #define KIND_GLASS 2.0
 
