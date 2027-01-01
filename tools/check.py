@@ -31,8 +31,8 @@ def patch(src, name, stage):
     for a, b in SUB.items(): src = re.sub(r'\b' + re.escape(a) + (r'\b' if a[-1].isalnum() else ''), lambda _: b, src)
     used = sorted(set(re.findall(r'gl_FragData\[(\d)\]', src)))
     if used: src = re.sub(r'gl_FragData\[(\d)\]', r'U_frag\1', src).replace('#version 330 compatibility', '#version 330 compatibility' + ''.join(f'\nlayout(location = {i}) out vec4 U_frag{i};' for i in used), 1)
-    head = '#version 410 core\n' + ''.join(f'#define MC_RENDER_STAGE_{k} {i}\n' for i, k in enumerate('NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID'.split())) + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
-    return src.replace('#version 330 compatibility', head, 1)
+    head = '#version 420 core\n#define IRIS_FEATURE_CUSTOM_IMAGES\n' + ''.join(f'#define MC_RENDER_STAGE_{k} {i}\n' for i, k in enumerate('NONE SKY SUNSET CUSTOM_SKY SUN MOON STARS VOID'.split())) + (ATTR if stage == 'vsh' else CREATE if name.startswith('clrwl') else '')
+    return src.replace('#extension GL_ARB_shader_image_load_store : enable\n', '').replace('#version 330 compatibility', head, 1)
 def strict(src, name):
     """What NVIDIA's compiler refuses although Mesa takes it: an out variable written at a place that is worked out"""
     for n in re.findall(r'^\s*(?:flat |smooth |noperspective )?out \w+ (\w+)', src, re.M):
@@ -51,6 +51,7 @@ def custom(kw):
         if how == 'uniform': out[name] = env[name]
     return out
 def put(p, **kw):
+    if 'waterMapRead' in p: p['waterMapRead'].value = 15 # (two kinds of pictures may not share a place)
     if 'sunAngle' in kw: kw = {**custom(kw), **kw}
     for k, v in kw.items():
         if k in p: p[k].write(v) if isinstance(v, bytes) else setattr(p[k], 'value', v)

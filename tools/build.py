@@ -88,7 +88,7 @@ def generate():
         d = S / f'world_{world}'; d.mkdir()
         for name, (prog, defs) in {**PROGRAMS, **sky(world)}.items():
             for ext in ('vsh', 'fsh'):
-                head = ['#version 330 compatibility', f'#define {ext.upper()}', f'#define WORLD_{world.upper()}', *(f'#define {x}' for x in defs)]
+                head = ['#version 330 compatibility', *(['#extension GL_ARB_shader_image_load_store : enable'] if prog == 'water' and ext == 'vsh' else []), f'#define {ext.upper()}', f'#define WORLD_{world.upper()}', *(f'#define {x}' for x in defs)]
                 (d / f'{name}.{ext}').write_text('\n'.join(head) + f'\n#include "/program/{prog}.glsl"\n', newline='\n')
     p = S / 'shaders.properties'; t = p.read_text()
     p.write_text(t[:t.index(ONCE if ONCE in t else MARK)] + once() + MARK + ''.join(f'#ifndef {o}\n' + ''.join(f'program.world_{w}/{n}.enabled=false\n' for w in WORLDS for n in SWITCH if SWITCH[n] == o and (n not in SKY or n in sky(w))) + '#endif\n' for o in dict.fromkeys(SWITCH.values()))

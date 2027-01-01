@@ -33,6 +33,11 @@ void main() {
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     blockId = int(mc_Entity.x + 0.5);
     vec4 at = gl_Vertex;
+#ifdef WATER_EDGE
+    vec3 middle = (gbufferModelViewInverse * (gl_ModelViewMatrix * at)).xyz + at_midBlock.xyz / 64.0;
+    cell = ivec3(floor(middle + cameraPosition));
+    if (isWater(blockId)) writeWater(middle); // (before anything is dropped)
+#endif
     // Every sea has two faces nobody sees: the back of its surface and, at the bottom of the world, its underside.
     // The graphics card throws them away, but only after their corners are worked out: so that ends here. All four corners
     // must come to the same answer, or half a surface is left with nonsense for colours: so it goes by the block, not the corner
