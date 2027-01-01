@@ -16,14 +16,15 @@
 
 // ---- Sky
 #define SKY // Painted skies: the overworld, the Moon, the orbits
+#define NETHER_LOOK 1 // [1 2 3] to try out, until Jake has picked
+#define END_LOOK 1 // [1 2 3] to try out, until Jake has picked
 #define SKY_WASH 100 // [0 25 50 75 100 125 150 200]
 #define CLOUDS // Coloured brush strokes for clouds. Need the painted sky
 #define CLOUD_AMOUNT 100 // [40 60 80 100 120 140 160]
 #define CURVE 16 // [0 16 24 32 40 48 64 96 128]
 #define MIST 100 // [0 25 50 75 100 125 150 200]
 #define SUN_SIZE 100 // [50 75 100 125 150 175]
-#define PLANETS // now and then Mercury, Venus or Mars stands in the overworld's night
-#define PLANET_SIZE 100 // [50 75 100 125 150 200 250]
+#define PLANET_SIZE 50 // [0 25 50 75 100 125 150 200 250] now and then Mercury, Venus or Mars stands in the overworld's night. 0: never
 
 // ---- Weather
 #define SNOW_LIGHT // A pale, cool sky and whiter mist when it snows

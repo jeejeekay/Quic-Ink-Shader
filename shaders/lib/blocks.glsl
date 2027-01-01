@@ -31,6 +31,9 @@ vec3 blockLight(vec3 normal, float shade, float sky) {
     side = mix(mix(side, 1.0, 0.30), 0.74 + 0.28 * lit, 0.6 * open * (1.0 - step(0.9, normal.y)));
     // corners: a blue wash rather than black
     return side * mix(vec3(0.62, 0.62, 0.80), vec3(1.0), corner) * mix(vec3(1.0), mix(air, sun, lit), 0.75 * open);
+#elif defined BLOCK_LIGHT && defined WORLD_END
+    // the game's light there is greenish: under a violet sky it is violet, and the shade is softer
+    return mix(shade, 1.0, 0.18) * vec3(1.20, 1.03, 1.30);
 #else
     return vec3(shade);
 #endif

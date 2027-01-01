@@ -30,6 +30,7 @@ def sky(world):
     if world == 'overworld': return SKY
     if world in ('mars', 'mercury'): return AIR
     if world in ('venus', 'glacio'): return {**AIR, **NOCLOUDS}
+    if world == 'end': return {'gbuffers_skytextured': ('endsky', [])}
     return SPACE if world == 'moon' or world.endswith('_orbit') else {}
 # programs that a setting switches off
 SWITCH = {'gbuffers_block': 'GLOW_BLOCK_ENTITIES', 'composite': 'GLOW', 'composite1': 'GLOW', **{k: 'SKY' for k in SKY}}

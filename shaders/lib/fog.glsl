@@ -61,6 +61,15 @@ vec4 murk(vec3 dir) {
     return vec4(mix(c, fogColor, max(isEyeInWater == 0 ? 0.0 : 1.0, max(blindness, darknessFactor))), h.y);
 }
 vec3 fogTone(vec3 pos) { return murk(normalize(pos)).rgb; }
+#elif (defined WORLD_NETHER || defined WORLD_END) && defined SKY
+#define PAINTED_DEEPS
+#include "/lib/palette.glsl"
+#ifndef PLAIN_FOG
+#include "/lib/dome.glsl"
+#include "/lib/paint.glsl"
+#endif
+#include "/lib/deeps.glsl"
+vec3 fogTone(vec3 pos) { return deeps(normalize(pos)).rgb; }
 #else
 vec3 fogTone(vec3 pos) { return fogColor; }
 #endif
@@ -69,6 +78,8 @@ vec3 fogTone(vec3 pos) { return fogColor; }
 float fogBegin() {
 #ifdef CURVED
     return mix(fogStart, min(fogStart, fogEnd * 0.45), smoothstep(80.0, 300.0, STEADY - GROUND));
+#elif defined WORLD_END && defined PAINTED_DEEPS
+    return min(fogStart, fogEnd * 0.55); // the islands grow out of the paint
 #else
     return fogStart;
 #endif
@@ -130,9 +141,14 @@ vec3 gameFog(vec3 color, float dist, vec3 pos) {
     color = mist(color, pos);
     if (dist <= begin) return color;
     float much = dist < fogEnd ? smoothstep(begin, fogEnd, dist) : 1.0;
-#if defined WORLD_VENUS && !defined PLAIN_FOG
+#if (defined WORLD_VENUS || defined PAINTED_DEEPS) && !defined PLAIN_FOG
     // in veils, one behind the other, with wandering edges
+#ifdef WORLD_VENUS
     vec4 fog = murk(normalize(pos));
+#else
+    vec4 fog = deeps(normalize(pos));
+    fog.a = mix(0.5, fog.a, smoothstep(0.25, 0.65, much)); // (no blotches on the ground at your feet)
+#endif
     float edge, veils = washesSoft(much + (fog.a - 0.5) * much * (1.0 - much) * 1.6, 5.0, 0.10, edge);
     return mix(color, fog.rgb * (1.0 - 0.10 * edge * (1.0 - much)), mix(much, veils, 0.8 * (1.0 - much * much)));
 #else

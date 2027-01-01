@@ -144,8 +144,21 @@ float distanceAt(float depth) {
 }
 #endif
 
+#if defined WORLD_NETHER && defined SKY
+#define DEEPS
+#include "/lib/deeps.glsl"
+#endif
+
 void main() {
     vec3 color = texture(colortex0, uv).rgb;
+#ifdef DEEPS
+    // The game draws no sky in the Nether, only the plain colour of the fog. Where nothing solid stands the paint takes its
+    // place; whatever see-through things lie over it stay
+    if (texture(depthtex1, uv).r >= 1.0) {
+        vec4 p = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+        color = max(color + deeps(normalize(mat3(gbufferModelViewInverse) * (p.xyz / p.w))).rgb - fogColor, 0.0);
+    }
+#endif
 #if INK_EDGES > 0
     color = ink(color);
 #endif

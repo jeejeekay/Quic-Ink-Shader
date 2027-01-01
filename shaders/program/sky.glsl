@@ -53,7 +53,7 @@ void main() {
         gl_Position = ftransform();
         ray = mat3(gbufferModelViewInverse) * (gl_ModelViewMatrix * gl_Vertex).xyz;
     }
-#ifdef PLANETS
+#if PLANET_SIZE > 0
     planetsNow();
 #endif
     // turned per corner: a direction for the dome may have any length
@@ -148,7 +148,7 @@ void main() {
         vec3 dir = lifted(normalize(ray), dip), color = paintedSky(dir);
         if (dir.y > 0.0 && t.x < 1.0 && rainStrength < 1.0) {
             float clear_ = (1.0 - rainStrength) * smoothstep(0.0, 0.16, dir.y);
-#ifdef PLANETS
+#if PLANET_SIZE > 0
             color = planetsOver(color, normalize(ray), (1.0 - t.x) * clear_);
 #endif
         }
@@ -173,7 +173,7 @@ void main() {
         // splashes of white from the brush, each with a tint and a slow twinkle of its own
         vec3 color = own < 0.33 ? vec3(1.0, 0.86, 0.72) : own < 0.66 ? vec3(0.76, 0.90, 1.0) : vec3(0.95, 0.80, 1.0);
         outColor = vec4(color, 1.0) * tint * (1.15 + 0.45 * sin(frameTimeCounter * (0.6 + own) + own * 40.0)) * (0.5 + own);
-#ifdef PLANETS
+#if PLANET_SIZE > 0
         outColor *= notBehindPlanet(normalize(ray));
 #endif
 #ifdef CLOUDS

@@ -1,6 +1,6 @@
 // The clear night of the overworld: now and then another planet stands among the stars.
 
-#ifdef PLANETS
+#if PLANET_SIZE > 0
 // One night in three has one, never two in a row by rule, and they take turns. It keeps its place among the stars, so it
 // wanders over the sky with them; always well beside the moon. By day there is none.
 #ifdef VSH
